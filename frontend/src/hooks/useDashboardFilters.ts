@@ -1,0 +1,117 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { format } from "date-fns";
+import type { ProductCategory, TestStatus, TestType } from "@/types/domain";
+import {
+  bestGranularity,
+  isPresetId,
+  PRESET_BY_ID,
+  selectionRange,
+  type Granularity,
+  type RangeSelection,
+} from "@/lib/utilisation/periods";
+import type { WorkloadFilters } from "@/lib/utilisation/aggregate";
+
+export interface DashboardFilterState extends WorkloadFilters {
+  /** Derived from the range (column size for per-period breakdowns); not user-selectable. */
+  granularity: Granularity;
+  range: RangeSelection;
+}
+
+const STATUSES: TestStatus[] = ["running", "planned", "completed"];
+
+export const defaultFilters = (): DashboardFilterState => ({
+  granularity: "week",
+  range: { kind: "preset", preset: "currentWeek" },
+  chamberId: "all",
+  testType: "all",
+  productCategory: "all",
+  testStatus: "all",
+});
+
+/** Local date-time without zone, e.g. 2026-10-01T14:00 – readable in a shared URL. */
+const toParam = (ms: number) => format(ms, "yyyy-MM-dd'T'HH:mm");
+const fromParam = (s: string | null) => {
+  if (!s || !/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/.test(s)) return null;
+  const ms = new Date(s.length === 10 ? `${s}T00:00` : s).getTime();
+  return Number.isNaN(ms) ? null : ms;
+};
+
+function parse(search: string, now: number): DashboardFilterState {
+  const p = new URLSearchParams(search);
+  const base = defaultFilters();
+  const preset = p.get("range");
+  const from = fromParam(p.get("from"));
+  const to = fromParam(p.get("to"));
+  const range: RangeSelection =
+    from != null && to != null && to > from ? { kind: "custom", start: from, end: to } : isPresetId(preset) ? { kind: "preset", preset } : base.range;
+  const preferred = range.kind === "preset" ? PRESET_BY_ID[range.preset].granularity : undefined;
+  const status = p.get("status") as TestStatus | null;
+  return {
+    granularity: bestGranularity(selectionRange(range, now), preferred) ?? base.granularity,
+    range,
+    chamberId: p.get("chamber") || "all",
+    testType: (p.get("type") as TestType) || "all",
+    productCategory: (p.get("category") as ProductCategory) || "all",
+    testStatus: status && STATUSES.includes(status) ? status : "all",
+  };
+}
+
+function serialise(f: DashboardFilterState): string {
+  const p = new URLSearchParams(window.location.search);
+  const set = (k: string, v: string | null) => (v == null ? p.delete(k) : p.set(k, v));
+  set("range", f.range.kind === "preset" && f.range.preset !== "currentWeek" ? f.range.preset : null);
+  set("from", f.range.kind === "custom" ? toParam(f.range.start) : null);
+  set("to", f.range.kind === "custom" ? toParam(f.range.end) : null);
+  set("chamber", f.chamberId === "all" ? null : f.chamberId);
+  set("type", f.testType === "all" ? null : f.testType);
+  set("category", f.productCategory === "all" ? null : f.productCategory);
+  set("status", f.testStatus === "all" ? null : f.testStatus);
+  for (const legacy of ["date", "g", "view"]) p.delete(legacy); // keys from earlier versions
+  const qs = p.toString();
+  return qs ? `?${qs}` : window.location.pathname;
+}
+
+/**
+ * Filter state mirrored to the URL so any view can be bookmarked or shared.
+ * `now` comes from the caller so tests/demos can pin the clock (?now=…).
+ */
+export function useDashboardFilters(now: number | null) {
+  const [filters, setFilters] = useState<DashboardFilterState | null>(null);
+
+  useEffect(() => {
+    if (now == null) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- URL is only readable after mount.
+    setFilters((prev) => prev ?? parse(window.location.search, now));
+  }, [now]);
+
+  useEffect(() => {
+    if (!filters) return;
+    const next = serialise(filters);
+    const current = window.location.search || window.location.pathname;
+    if (next !== current) window.history.replaceState(null, "", next);
+  }, [filters]);
+
+  const update = useCallback((patch: Partial<WorkloadFilters>) => {
+    setFilters((prev) => (prev ? { ...prev, ...patch } : prev));
+  }, []);
+
+  /** Apply a new range; granularity follows the preset, or the finest fit for a custom span. */
+  const setRange = useCallback(
+    (range: RangeSelection) => {
+      if (now == null) return;
+      setFilters((prev) => {
+        if (!prev) return prev;
+        // Presets carry their natural granularity; custom ranges get the finest that stays readable.
+        const preferred = range.kind === "preset" ? PRESET_BY_ID[range.preset].granularity : undefined;
+        return { ...prev, range, granularity: bestGranularity(selectionRange(range, now), preferred) ?? prev.granularity };
+      });
+    },
+    [now],
+  );
+
+  const reset = useCallback(() => setFilters(defaultFilters()), []);
+
+  return { filters, update, setRange, reset };
+}

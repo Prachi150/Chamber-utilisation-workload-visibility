@@ -1,26 +1,92 @@
 @import "tailwindcss";
 
+/*
+ * Design tokens – industrial / enterprise.
+ * Navy app bar, light-grey plane, white cards, blue primary, violet accent.
+ * Data colours: one sequential blue ramp for magnitude, orange reserved for
+ * downtime, neutral grey for "other tests" and idle.
+ */
+@theme {
+  --font-sans: var(--font-geist-sans), system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+
+  --color-page: #f2f4f7;
+  --color-surface: #ffffff;
+  --color-surface-2: #f7f8fa;
+  --color-line: #e3e7ed;
+  --color-line-strong: #cfd5de;
+  --color-ink: #172033;
+  --color-ink-2: #4d586b;
+  --color-ink-3: #6f798c;
+
+  --color-nav: #13224a;
+  --color-nav-2: #1c2f63;
+
+  --color-brand-50: #eef3fe;
+  --color-brand-100: #dbe6fd;
+  --color-brand-500: #3468e0;
+  --color-brand-600: #2a56c6;
+  --color-brand-700: #1f429c;
+
+  --color-accent-50: #f1eefd;
+  --color-accent-600: #5b45c9;
+
+  /* Sequential utilisation ramp (blue, light → dark). */
+  --color-heat-0: #eef2f7;
+  --color-heat-1: #cde2fb;
+  --color-heat-2: #9ec5f4;
+  --color-heat-3: #6da7ec;
+  --color-heat-4: #2a78d6;
+  --color-heat-5: #184f95;
+
+  --color-occupied: #2a78d6;
+  --color-occupied-planned: #9ec5f4;
+  --color-other: #b9c1cd;
+  --color-downtime: #e2733b;
+  --color-idle: #edf0f4;
+}
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: light;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html,
+body {
+  background: var(--color-page);
+  color: var(--color-ink);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Hatched overlay marks planned / projected time. */
+.hatch-planned {
+  background-image: repeating-linear-gradient(135deg, rgb(255 255 255 / 0.55) 0 2px, transparent 2px 5px);
+}
+
+/* Lighter variant for dense cells that also carry a label. */
+.hatch-planned-soft {
+  background-image: repeating-linear-gradient(135deg, rgb(255 255 255 / 0.38) 0 1.5px, transparent 1.5px 6px);
+}
+
+/* Neutral hatch for "no data" so it never reads as 0%. */
+.hatch-na {
+  background-color: #f6f7f9;
+  background-image: repeating-linear-gradient(135deg, #e0e4ea 0 1px, transparent 1px 6px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0ms !important;
+    animation-duration: 0ms !important;
+  }
 }

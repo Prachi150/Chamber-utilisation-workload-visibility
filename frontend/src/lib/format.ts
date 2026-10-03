@@ -1,0 +1,55 @@
+import { format, isSameDay, isSameYear } from "date-fns";
+
+const nf0 = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 0 });
+const nf1 = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 1, minimumFractionDigits: 1 });
+
+export const NA = "N/A";
+
+/** "1,467 h"; one decimal below 10 h so small values don't round to 0. */
+export function formatHours(h: number | null | undefined, unit = " h"): string {
+  if (h == null || Number.isNaN(h)) return NA;
+  if (h > 0 && h < 10) return `${nf1.format(h)}${unit}`;
+  return `${nf0.format(h)}${unit}`;
+}
+
+export function formatPct(p: number | null | undefined, digits = 1): string {
+  if (p == null || Number.isNaN(p)) return NA;
+  return `${p.toFixed(digits)}%`;
+}
+
+export function formatPoints(delta: number): string {
+  const sign = delta > 0 ? "+" : delta < 0 ? "−" : "±";
+  return `${sign}${Math.abs(delta).toFixed(1)} pts`;
+}
+
+/** "05 Oct, 11:00" – year added only when it differs from now. */
+export function formatDateTime(ms: number | null | undefined, now = Date.now()): string {
+  if (ms == null) return "—";
+  return format(ms, isSameYear(ms, now) ? "dd MMM, HH:mm" : "dd MMM yyyy, HH:mm");
+}
+
+/** Relative-friendly: "Today 14:00", "Tomorrow 09:00", else date-time. */
+export function formatWhen(ms: number | null | undefined, now: number): string {
+  if (ms == null) return "—";
+  if (isSameDay(ms, now)) return `Today, ${format(ms, "HH:mm")}`;
+  if (isSameDay(ms, now + 86_400_000)) return `Tomorrow, ${format(ms, "HH:mm")}`;
+  return formatDateTime(ms, now);
+}
+
+/** "3d 4h", "18h", "45m". */
+export function formatDuration(hours: number | null | undefined): string {
+  if (hours == null || Number.isNaN(hours)) return "—";
+  if (hours < 1) return `${Math.round(hours * 60)}m`;
+  const total = Math.round(hours);
+  const d = Math.floor(total / 24);
+  const h = total % 24;
+  if (!d) return `${h}h`;
+  return h ? `${d}d ${h}h` : `${d}d`;
+}
+
+/** "in 2d 4h" / "2d 4h ago". */
+export function formatRelative(ms: number, now: number): string {
+  const diffH = (ms - now) / 3_600_000;
+  if (Math.abs(diffH) < 1 / 60) return "now";
+  return diffH > 0 ? `in ${formatDuration(diffH)}` : `${formatDuration(-diffH)} ago`;
+}

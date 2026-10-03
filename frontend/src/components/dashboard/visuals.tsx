@@ -1,0 +1,59 @@
+import type { WorkloadRowStatus } from "@/lib/utilisation/aggregate";
+
+/* ---------------------------- Status chips ---------------------------- */
+
+const STATUS_STYLE: Record<WorkloadRowStatus, { label: string; chip: string; dot: string }> = {
+  running: { label: "Running", chip: "bg-brand-50 text-brand-700 ring-brand-100", dot: "bg-brand-500" },
+  planned: { label: "Planned", chip: "bg-accent-50 text-accent-600 ring-[#e2dcfb]", dot: "bg-accent-600" },
+  completed: { label: "Completed", chip: "bg-[#e9f6ee] text-[#1d6b3e] ring-[#cfead9]", dot: "bg-[#2f9257]" },
+  idle: { label: "Idle", chip: "bg-surface-2 text-ink-2 ring-line", dot: "bg-ink-3" },
+  down: { label: "Down", chip: "bg-[#fdf0e8] text-[#a4471a] ring-[#f6d6c3]", dot: "bg-downtime" },
+};
+
+export function StatusChip({ status }: { status: WorkloadRowStatus }) {
+  const s = STATUS_STYLE[status];
+  return (
+    <span className={`inline-flex h-5 items-center gap-1.5 whitespace-nowrap rounded-full px-2 text-[11px] font-medium ring-1 ring-inset ${s.chip}`}>
+      <span aria-hidden className={`size-1.5 rounded-full ${s.dot}`} />
+      {s.label}
+    </span>
+  );
+}
+
+/* ----------------------- Sequential utilisation ramp ----------------------- */
+
+/** Binned ramp: discrete classes read faster than a continuous gradient. */
+export const HEAT_BINS = [
+  { min: 0, max: 0, label: "0%", bg: "bg-heat-0", text: "text-ink-3" },
+  { min: 0, max: 20, label: "1–20", bg: "bg-heat-1", text: "text-ink" },
+  { min: 20, max: 40, label: "20–40", bg: "bg-heat-2", text: "text-ink" },
+  { min: 40, max: 60, label: "40–60", bg: "bg-heat-3", text: "text-ink" },
+  { min: 60, max: 80, label: "60–80", bg: "bg-heat-4", text: "text-white" },
+  { min: 80, max: 100, label: "80–100", bg: "bg-heat-5", text: "text-white" },
+] as const;
+
+export function heatBin(utilisation: number) {
+  if (utilisation <= 0.05) return HEAT_BINS[0];
+  if (utilisation < 20) return HEAT_BINS[1];
+  if (utilisation < 40) return HEAT_BINS[2];
+  if (utilisation < 60) return HEAT_BINS[3];
+  if (utilisation < 80) return HEAT_BINS[4];
+  return HEAT_BINS[5];
+}
+
+/* ------------------------------ Legend keys ------------------------------ */
+
+export type SwatchKind = "occupied" | "planned" | "other" | "downtime" | "idle" | "na";
+
+const SWATCH: Record<SwatchKind, string> = {
+  occupied: "bg-occupied",
+  planned: "bg-occupied-planned hatch-planned",
+  other: "bg-other",
+  downtime: "bg-downtime",
+  idle: "bg-idle ring-1 ring-inset ring-line-strong",
+  na: "hatch-na ring-1 ring-inset ring-line-strong",
+};
+
+export function Swatch({ kind, className = "" }: { kind: SwatchKind; className?: string }) {
+  return <span aria-hidden className={`inline-block size-2.5 shrink-0 rounded-[2px] ${SWATCH[kind]} ${className}`} />;
+}
