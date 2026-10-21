@@ -7,6 +7,7 @@ import type { WorkloadFilters } from "@/lib/utilisation/aggregate";
 import type { RangeSelection } from "@/lib/utilisation/periods";
 import { FilterSelect, type Option } from "@/components/ui/Controls";
 import { DateRangePicker } from "./DateRangePicker";
+import { ChamberMultiSelect } from "./ChamberMultiSelect";
 
 const TEST_TYPES: TestType[] = ["High Temperature", "Low Temperature", "Damp Heat", "Humidity Cycling", "Thermal Cycling", "Thermal Shock"];
 const CATEGORIES: ProductCategory[] = ["Refrigerator", "Washing Machine", "Air Conditioner", "Monitor / TV", "Microwave Oven", "Water Purifier"];
@@ -31,7 +32,7 @@ export function DashboardFilters({ filters, chambers, now, onChange, onRangeChan
   const dirty =
     filters.range.kind !== "preset" ||
     filters.range.preset !== "currentWeek" ||
-    filters.chamberId !== "all" ||
+    filters.chamberIds.length > 0 ||
     filters.testType !== "all" ||
     filters.productCategory !== "all" ||
     filters.testStatus !== "all";
@@ -40,14 +41,7 @@ export function DashboardFilters({ filters, chambers, now, onChange, onRangeChan
     <div role="search" aria-label="Dashboard filters" className="flex flex-wrap items-end gap-x-4 gap-y-3">
       <DateRangePicker selection={filters.range} now={now} onApply={onRangeChange} />
 
-      <FilterSelect
-        id="filter-chamber"
-        label="Chamber"
-        value={filters.chamberId}
-        width="w-36"
-        options={[{ value: "all", label: "All chambers" }, ...chambers.map((c) => ({ value: c.id, label: c.name }))]}
-        onChange={(chamberId) => onChange({ chamberId })}
-      />
+      <ChamberMultiSelect chambers={chambers} value={filters.chamberIds} onChange={(chamberIds) => onChange({ chamberIds })} />
       <FilterSelect
         id="filter-test-type"
         label="Test type"

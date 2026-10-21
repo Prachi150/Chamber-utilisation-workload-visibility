@@ -24,7 +24,7 @@ const STATUSES: TestStatus[] = ["running", "planned", "completed"];
 export const defaultFilters = (): DashboardFilterState => ({
   granularity: "week",
   range: { kind: "preset", preset: "currentWeek" },
-  chamberId: "all",
+  chamberIds: [],
   testType: "all",
   productCategory: "all",
   testStatus: "all",
@@ -51,7 +51,8 @@ function parse(search: string, now: number): DashboardFilterState {
   return {
     granularity: bestGranularity(selectionRange(range, now), preferred) ?? base.granularity,
     range,
-    chamberId: p.get("chamber") || "all",
+    // Comma-separated ids; a single id (older links) parses the same way.
+    chamberIds: (p.get("chamber") ?? "").split(",").map((v) => v.trim()).filter((v) => /^CH-\d+$/.test(v)),
     testType: (p.get("type") as TestType) || "all",
     productCategory: (p.get("category") as ProductCategory) || "all",
     testStatus: status && STATUSES.includes(status) ? status : "all",
@@ -64,7 +65,7 @@ function serialise(f: DashboardFilterState): string {
   set("range", f.range.kind === "preset" && f.range.preset !== "currentWeek" ? f.range.preset : null);
   set("from", f.range.kind === "custom" ? toParam(f.range.start) : null);
   set("to", f.range.kind === "custom" ? toParam(f.range.end) : null);
-  set("chamber", f.chamberId === "all" ? null : f.chamberId);
+  set("chamber", f.chamberIds.length ? f.chamberIds.join(",") : null);
   set("type", f.testType === "all" ? null : f.testType);
   set("category", f.productCategory === "all" ? null : f.productCategory);
   set("status", f.testStatus === "all" ? null : f.testStatus);

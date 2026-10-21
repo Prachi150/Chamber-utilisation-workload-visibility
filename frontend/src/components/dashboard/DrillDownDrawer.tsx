@@ -69,7 +69,7 @@ export function DrillDownDrawer({ selection, engine, period, heatRows, navigatio
         <Section title="Chamber">
           <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
             <Field label="Model" value={chamber.model} />
-            <Field label="Location" value={`${chamber.bay} · ${chamber.volumeM3} m³`} />
+            <Field label="Volume" value={`${chamber.volumeM3} m³`} />
             <Field label="Supported tests" value={chamber.supportedTestTypes.join(", ")} wide />
             <Field
               label="Right now"

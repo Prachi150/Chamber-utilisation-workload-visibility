@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { autoScale, buildAxis, packLanes } from "./scale";
+import { alignToColumns, autoScale, buildAxis, packLanes } from "./scale";
 
 const at = (y: number, m: number, d: number, h = 0) => new Date(y, m - 1, d, h).getTime();
 
@@ -29,6 +29,18 @@ describe("time axis", () => {
     const axis = buildAxis({ start: at(2025, 10, 1), end: at(2026, 10, 1) }, "month");
     expect(axis.columns).toHaveLength(12);
     expect(axis.groups.map((g) => g.label)).toEqual(["2025", "2026"]);
+  });
+
+  it("widens ranges to whole columns so edge weeks are never slivers", () => {
+    const r = alignToColumns({ start: at(2026, 7, 1), end: at(2026, 10, 1) }, "week");
+    expect(r.start).toBe(at(2026, 6, 29)); // Monday of ISO week 27
+    expect(r.end).toBe(at(2026, 10, 5)); // end of ISO week 40
+    const axis = buildAxis(r, "week");
+    for (const c of axis.columns) expect(c.end - c.start).toBe(7 * 86_400_000);
+    // Already-aligned ranges are untouched.
+    const week = { start: at(2026, 9, 28), end: at(2026, 10, 5) };
+    expect(alignToColumns(week, "day")).toEqual(week);
+    expect(alignToColumns({ start: at(2026, 9, 1), end: at(2026, 10, 1) }, "month")).toEqual({ start: at(2026, 9, 1), end: at(2026, 10, 1) });
   });
 
   it("picks a sensible default scale from the range length", () => {

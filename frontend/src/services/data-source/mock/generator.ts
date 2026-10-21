@@ -128,7 +128,6 @@ export function generateMockWorkload(now: number): WorkloadDataset {
       name: `Chamber ${String(index + 1).padStart(2, "0")}`,
       model: spec.model,
       volumeM3: spec.volumeM3,
-      bay: spec.bay,
       supportedTestTypes: spec.supported,
       inServiceFrom,
     });

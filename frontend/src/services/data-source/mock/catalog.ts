@@ -72,32 +72,31 @@ const SHOCK: TestType[] = ["Thermal Shock"];
 export interface ChamberSpec {
   model: string;
   volumeM3: number;
-  bay: string;
   supported: TestType[];
   /** Long-run share of time the chamber is booked (drives synthetic gaps). */
   targetLoad: number;
 }
 
-/** 20 chambers across four bays with deliberately varied load levels. */
+/** 20 chambers with deliberately varied load levels. */
 export const CHAMBER_SPECS: ChamberSpec[] = [
-  { model: "Walk-in Temp/Humidity", volumeM3: 12, bay: "Bay A", supported: TH, targetLoad: 0.86 },
-  { model: "Walk-in Temp/Humidity", volumeM3: 12, bay: "Bay A", supported: TH, targetLoad: 0.74 },
-  { model: "Reach-in Temp/Humidity", volumeM3: 1, bay: "Bay A", supported: TH, targetLoad: 0.38 },
-  { model: "Low Temperature −70°C", volumeM3: 2, bay: "Bay A", supported: LOW, targetLoad: 0.7 },
-  { model: "Reach-in Temp/Humidity", volumeM3: 1, bay: "Bay A", supported: TH, targetLoad: 0.52 },
-  { model: "Thermal Shock 2-Zone", volumeM3: 0.3, bay: "Bay B", supported: SHOCK, targetLoad: 0.34 },
-  { model: "Humidity Chamber", volumeM3: 4, bay: "Bay B", supported: HUMIDITY, targetLoad: 0.9 },
-  { model: "High Temperature Oven", volumeM3: 1.5, bay: "Bay B", supported: HIGH, targetLoad: 0.6 },
-  { model: "Walk-in Temp/Humidity", volumeM3: 16, bay: "Bay B", supported: TH, targetLoad: 0.68 },
-  { model: "Reach-in Temp/Humidity", volumeM3: 1, bay: "Bay B", supported: TH, targetLoad: 0.46 },
-  { model: "Humidity Chamber", volumeM3: 4, bay: "Bay C", supported: HUMIDITY, targetLoad: 0.82 },
-  { model: "Low Temperature −70°C", volumeM3: 2, bay: "Bay C", supported: LOW, targetLoad: 0.64 },
-  { model: "Reach-in Temp/Humidity", volumeM3: 1, bay: "Bay C", supported: TH, targetLoad: 0.55 },
-  { model: "Walk-in Temp/Humidity", volumeM3: 12, bay: "Bay C", supported: TH, targetLoad: 0.93 },
-  { model: "Thermal Shock 2-Zone", volumeM3: 0.3, bay: "Bay C", supported: SHOCK, targetLoad: 0.42 },
-  { model: "High Temperature Oven", volumeM3: 1.5, bay: "Bay D", supported: HIGH, targetLoad: 0.62 },
-  { model: "Reach-in Temp/Humidity", volumeM3: 1, bay: "Bay D", supported: TH, targetLoad: 0.76 },
-  { model: "Humidity Chamber", volumeM3: 4, bay: "Bay D", supported: HUMIDITY, targetLoad: 0.58 },
-  { model: "Reach-in Temp/Humidity", volumeM3: 1, bay: "Bay D", supported: TH, targetLoad: 0.27 },
-  { model: "Walk-in Temp/Humidity", volumeM3: 16, bay: "Bay D", supported: TH, targetLoad: 0.8 },
+  { model: "Walk-in Temp/Humidity", volumeM3: 12, supported: TH, targetLoad: 0.86 },
+  { model: "Walk-in Temp/Humidity", volumeM3: 12, supported: TH, targetLoad: 0.74 },
+  { model: "Reach-in Temp/Humidity", volumeM3: 1, supported: TH, targetLoad: 0.38 },
+  { model: "Low Temperature −70°C", volumeM3: 2, supported: LOW, targetLoad: 0.7 },
+  { model: "Reach-in Temp/Humidity", volumeM3: 1, supported: TH, targetLoad: 0.52 },
+  { model: "Thermal Shock 2-Zone", volumeM3: 0.3, supported: SHOCK, targetLoad: 0.34 },
+  { model: "Humidity Chamber", volumeM3: 4, supported: HUMIDITY, targetLoad: 0.9 },
+  { model: "High Temperature Oven", volumeM3: 1.5, supported: HIGH, targetLoad: 0.6 },
+  { model: "Walk-in Temp/Humidity", volumeM3: 16, supported: TH, targetLoad: 0.68 },
+  { model: "Reach-in Temp/Humidity", volumeM3: 1, supported: TH, targetLoad: 0.46 },
+  { model: "Humidity Chamber", volumeM3: 4, supported: HUMIDITY, targetLoad: 0.82 },
+  { model: "Low Temperature −70°C", volumeM3: 2, supported: LOW, targetLoad: 0.64 },
+  { model: "Reach-in Temp/Humidity", volumeM3: 1, supported: TH, targetLoad: 0.55 },
+  { model: "Walk-in Temp/Humidity", volumeM3: 12, supported: TH, targetLoad: 0.93 },
+  { model: "Thermal Shock 2-Zone", volumeM3: 0.3, supported: SHOCK, targetLoad: 0.42 },
+  { model: "High Temperature Oven", volumeM3: 1.5, supported: HIGH, targetLoad: 0.62 },
+  { model: "Reach-in Temp/Humidity", volumeM3: 1, supported: TH, targetLoad: 0.76 },
+  { model: "Humidity Chamber", volumeM3: 4, supported: HUMIDITY, targetLoad: 0.58 },
+  { model: "Reach-in Temp/Humidity", volumeM3: 1, supported: TH, targetLoad: 0.27 },
+  { model: "Walk-in Temp/Humidity", volumeM3: 16, supported: TH, targetLoad: 0.8 },
 ];

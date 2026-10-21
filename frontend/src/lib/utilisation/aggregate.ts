@@ -17,7 +17,8 @@ import type { Bucket, Period, Range } from "./periods";
 /* ------------------------------------------------------------------ */
 
 export interface WorkloadFilters {
-  chamberId: string | "all";
+  /** Chambers in scope; empty means all chambers. */
+  chamberIds: string[];
   testType: TestType | "all";
   productCategory: ProductCategory | "all";
   testStatus: TestStatus | "all";
@@ -83,7 +84,7 @@ export function createEngine(
     byId.get(event.chamberId)?.downtime.push({ event, segments: downtimeSegments(event, now) });
   }
   const chambersInScope = [...byId.values()]
-    .filter((c) => filters.chamberId === "all" || c.chamber.id === filters.chamberId)
+    .filter((c) => filters.chamberIds.length === 0 || filters.chamberIds.includes(c.chamber.id))
     .sort((a, b) => a.chamber.name.localeCompare(b.chamber.name));
   return { now, definition, filters, dataset, chambersInScope, byId };
 }

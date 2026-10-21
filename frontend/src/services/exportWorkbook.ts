@@ -68,7 +68,7 @@ export async function exportWorkloadWorkbook(opts: {
   ];
 
   const activeFilters = [
-    filters.chamberId !== "all" ? `Chamber ${rows[0]?.chamber.name ?? filters.chamberId}` : null,
+    filters.chamberIds.length ? rows.map((r) => r.chamber.name).join(", ") : null,
     filters.testType !== "all" ? filters.testType : null,
     filters.productCategory !== "all" ? filters.productCategory : null,
     filters.testStatus !== "all" ? STATUS_LABEL[filters.testStatus] : null,
@@ -80,11 +80,10 @@ export async function exportWorkloadWorkbook(opts: {
     [head("Filters"), activeFilters.length ? activeFilters.join(" · ") : "None"],
     [head("Utilisation"), definition.formula],
     [],
-    ["Chamber", "Model", "Bay", "Tests", "Utilisation %", "Occupied (h)", "Available (h)", "Downtime (h)", "Capacity (h)"].map(head),
+    ["Chamber", "Model", "Tests", "Utilisation %", "Occupied (h)", "Available (h)", "Downtime (h)", "Capacity (h)"].map(head),
     ...rows.map(({ chamber, stats }) => [
       chamber.name,
       chamber.model,
-      chamber.bay,
       { value: stats.tests.length, type: Number },
       stats.utilisation == null ? "N/A" : num(stats.utilisation),
       stats.hasData ? num(stats.occupiedHours) : "N/A",
@@ -106,7 +105,7 @@ export async function exportWorkloadWorkbook(opts: {
       {
         sheet: "Chamber summary",
         data: summarySheet,
-        columns: [14, 26, 10, 8, 14, 14, 14, 14, 14].map((width) => ({ width })),
+        columns: [14, 26, 8, 14, 14, 14, 14, 14].map((width) => ({ width })),
       },
     ],
     { fontFamily: "Calibri", fontSize: 11 },

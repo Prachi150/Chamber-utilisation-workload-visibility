@@ -16,6 +16,7 @@ async function open(page: Page, query = "") {
 }
 
 const timeline = (page: Page) => page.locator("#test-timeline");
+const t = timeline;
 const bars = (page: Page) => page.locator('[data-testid^="gantt-bar-"]');
 
 test("opens on the timeline: every chamber as a row, tests as bars, no console errors", async ({ page }) => {
@@ -60,7 +61,7 @@ test("clicking a bar shows which test the plan is for", async ({ page }) => {
 
 test("clicking a chamber name opens its workload for the range", async ({ page }) => {
   await open(page);
-  await page.getByTestId("gantt-row-CH-10").getByRole("button", { name: /^Chamber 10 / }).click();
+  await page.getByTestId("gantt-row-CH-10").click();
   const drawer = page.getByRole("dialog");
   await expect(drawer).toContainText("Chamber 10");
   await expect(drawer).toContainText("Down"); // staged breakdown
@@ -82,9 +83,35 @@ test("time scale switches between daily, weekly and monthly", async ({ page }) =
 
   await t.getByRole("radio", { name: "Daily" }).click();
   await expect(t.getByRole("radio", { name: "Daily" })).toHaveAttribute("aria-checked", "true");
-  // 92 days at ≥34 px per day no longer fits: the chart scrolls horizontally.
+  // Every one of the 92 days is labelled; the wider chart scrolls sideways.
+  await expect(page.getByTestId("gantt-header").locator("span.whitespace-nowrap")).toHaveCount(92);
   const scroller = page.getByTestId("gantt-scroller");
-  expect(await scroller.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+  expect(await scroller.evaluate((el) => el.scrollWidth > el.clientWidth + 500)).toBe(true);
+});
+
+test("sideways scrollbar is pinned to the bottom of the window and moves header and chart together", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 760 });
+  await open(page, "range=previous3Months");
+  // Weekly fits the width: no sideways bar at all.
+  await expect(page.getByTestId("gantt-hscroll")).toHaveCount(0);
+
+  await timeline(page).getByRole("radio", { name: "Daily" }).click();
+  const hbar = page.getByTestId("gantt-hscroll");
+  await expect(hbar).toBeVisible();
+  // Reachable without scrolling to the last chamber: it sits inside the window.
+  const box = (await hbar.boundingBox())!;
+  expect(box.y + box.height).toBeLessThanOrEqual(760);
+
+  // Dragging the bar scrolls the chart and the date header in step.
+  await hbar.evaluate((el) => (el.scrollLeft = 640));
+  const track = page.getByTestId("gantt-scroller");
+  await expect.poll(() => track.evaluate((el) => el.scrollLeft)).toBe(640);
+  const header = timeline(page).getByText("1", { exact: true }).first();
+  expect((await header.boundingBox())!.x).toBeLessThan(0 + 1920);
+  // …and scrolling the chart (trackpad / shift+wheel) moves the bar.
+  await track.evaluate((el) => (el.scrollLeft = 1000));
+  await expect.poll(() => hbar.evaluate((el) => el.scrollLeft)).toBe(1000);
+  await page.screenshot({ path: `${SHOTS}/10-daily-scroll.png` });
 });
 
 test("date range picker: presets apply in one click, custom range in two clicks + Apply", async ({ page }) => {
@@ -149,18 +176,70 @@ test("date picker stays above the timeline's sticky header", async ({ page }) =>
   expect(misses).toEqual([]);
 });
 
-test("chamber filter narrows the timeline and persists in the URL", async ({ page }) => {
+test("chamber filter picks any combination of chambers and persists in the URL", async ({ page }) => {
   await open(page);
-  await page.getByLabel("Chamber", { exact: true }).selectOption("CH-04");
-  await expect(page.locator('[data-testid^="gantt-row-"]')).toHaveCount(1);
-  await expect(page.getByTestId("gantt-row-CH-04")).toBeVisible();
-  expect(page.url()).toContain("chamber=CH-04");
+  const rows = page.locator('[data-testid^="gantt-row-"]');
+  const trigger = page.getByRole("button", { name: /^Chamber All chambers/ });
+  await trigger.click();
+  const panel = page.getByRole("dialog", { name: "Select chambers" });
+
+  // Clear, then tick exactly two chambers. With nothing ticked the list stays empty (not "all").
+  await panel.getByRole("button", { name: "Clear" }).click();
+  await expect(panel).toContainText("None ticked · showing all");
+  await expect(panel.getByRole("checkbox", { name: /Chamber \d+/ }).first()).not.toBeChecked();
+  await panel.getByRole("checkbox", { name: /Chamber 04/ }).check();
+  await panel.getByRole("checkbox", { name: /Chamber 07/ }).check();
+  await expect(rows).toHaveCount(2);
+  await expect(page.getByRole("button", { name: /^Chamber 2 chambers/ })).toBeVisible();
+  expect(page.url()).toContain("chamber=CH-04%2CCH-07");
+
+  // A plain list of chambers – no grouping headings.
+  await panel.getByRole("checkbox", { name: /Chamber 12/ }).check();
+  await expect(rows).toHaveCount(3);
+  await expect(panel.getByRole("checkbox")).toHaveCount(20);
+  await expect(panel).not.toContainText("Bay");
+
+  // Search narrows the list.
+  await panel.getByLabel("Search chambers").fill("Thermal Shock");
+  await expect(panel.getByRole("checkbox", { name: /Chamber \d+/ })).toHaveCount(2);
+  await page.screenshot({ path: `${SHOTS}/06-chamber-multiselect.png` });
+  await page.keyboard.press("Escape");
 
   await page.reload();
-  await expect(page.getByLabel("Chamber", { exact: true })).toHaveValue("CH-04");
+  await expect(rows).toHaveCount(3);
   await page.getByRole("button", { name: "Reset" }).click();
-  await expect(page.getByLabel("Chamber", { exact: true })).toHaveValue("all");
-  await expect(page.locator('[data-testid^="gantt-row-"]')).toHaveCount(20);
+  await expect(rows).toHaveCount(20);
+  await expect(page.getByRole("button", { name: /^Chamber All chambers/ })).toBeVisible();
+
+  // Links from before multi-select (a single id) still work.
+  await open(page, "chamber=CH-04");
+  await expect(rows).toHaveCount(1);
+});
+
+test("the page scrolls with the browser scrollbar; the date header sticks to the top", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 760 });
+  await open(page, "range=previous3Months");
+  const scroller = page.getByTestId("gantt-scroller");
+  // No vertical scrolling inside the timeline: it grows to show every chamber. Weekly also fits the width.
+  const inner = await scroller.evaluate((el) => ({ x: el.scrollWidth - el.clientWidth, y: el.scrollHeight - el.clientHeight }));
+  expect(inner).toEqual({ x: 0, y: 0 });
+  await expect(page.getByTestId("gantt-row-CH-20")).toBeAttached();
+  expect(await page.evaluate(() => document.scrollingElement!.scrollHeight > window.innerHeight)).toBe(true);
+
+  // Scroll the page: the week header stays pinned to the top of the window.
+  await page.mouse.move(900, 500);
+  await page.mouse.wheel(0, 700);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(300);
+  const header = t(page).getByText("Week 30", { exact: true });
+  await expect.poll(async () => (await header.boundingBox())!.y).toBeLessThan(80);
+  await page.screenshot({ path: `${SHOTS}/07-page-scroll.png` });
+
+  // One chamber: the card is just as tall as its single row.
+  await open(page, "range=previousMonth&chamber=CH-06");
+  const card = await page.locator("#test-timeline").boundingBox();
+  const row = await page.getByTestId("gantt-row-CH-06").boundingBox();
+  expect(card!.y + card!.height - (row!.y + row!.height)).toBeLessThan(40);
+  await page.screenshot({ path: `${SHOTS}/08-single-chamber.png` });
 });
 
 test("test-type filter shows only matching test plans", async ({ page }) => {
@@ -214,4 +293,19 @@ test("exports the filtered test plans to Excel", async ({ page }) => {
   expect(strings).toContain("Damp Heat");
   // Filter respected: no other test types in the plan sheet (chamber model names may still mention them).
   for (const other of ["Thermal Cycling", "Thermal Shock −40", "High Temperature Storage", "Low Temperature Operation"]) expect(strings).not.toContain(other);
+});
+
+test("edge weeks are drawn whole: no cut-off columns or labels", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 760 });
+  await open(page, "range=previous3Months");
+  const t = timeline(page);
+  // 1 Jul – 30 Sep spans ISO weeks 27–40; both edge weeks are drawn full width.
+  const weeks = t.getByText(/^Week \d+$/);
+  await expect(weeks).toHaveCount(14);
+  const widths = await weeks.evaluateAll((els) => els.map((e) => Math.round(e.parentElement!.getBoundingClientRect().width)));
+  expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(1);
+  // No header label is truncated.
+  const truncated = await weeks.evaluateAll((els) => els.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent));
+  expect(truncated).toEqual([]);
+  await page.screenshot({ path: `${SHOTS}/09-edge-weeks.png` });
 });

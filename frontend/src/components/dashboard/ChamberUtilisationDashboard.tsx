@@ -4,9 +4,9 @@ import { useCallback, useMemo, useState } from "react";
 import { AlertTriangle, FileSpreadsheet, Filter, Loader2, RefreshCw } from "lucide-react";
 import { useDashboardFilters } from "@/hooks/useDashboardFilters";
 import { useReferenceClock, useWorkloadData } from "@/hooks/useWorkloadData";
-import { buildDashboardModel, createEngine } from "@/lib/utilisation/aggregate";
+import { buildDashboardModel, chamberWindowDetail, createEngine } from "@/lib/utilisation/aggregate";
 import { ACTIVE_DEFINITION } from "@/lib/utilisation/definition";
-import { buildPeriod } from "@/lib/utilisation/periods";
+import { buildPeriod, type Range } from "@/lib/utilisation/periods";
 import { autoScale, type TimeScale } from "@/lib/timeline/scale";
 import { formatDateTime } from "@/lib/format";
 import { isSyntheticSource } from "@/services/workloadService";
@@ -42,6 +42,13 @@ export function ChamberUtilisationDashboard({ navigation }: Props) {
   const selectChamber = useCallback((chamberId: string) => setSelection({ kind: "chamber", chamberId }), []);
   const selectTest = useCallback((testId: string) => setSelection({ kind: "test", testId }), []);
   const closeDrawer = useCallback(() => setSelection(null), []);
+  const itemsForWindow = useCallback(
+    (chamberId: string, w: Range) => {
+      const stats = engine ? chamberWindowDetail(engine, chamberId, w)?.stats : undefined;
+      return { tests: stats?.tests ?? [], downtime: stats?.downtime ?? [] };
+    },
+    [engine],
+  );
 
   const busy = workload.isRefreshing;
   const now = clock.now;
@@ -62,6 +69,7 @@ export function ChamberUtilisationDashboard({ navigation }: Props) {
   };
 
   return (
+    // The page scrolls with the browser's own scrollbar; the timeline never scrolls inside itself.
     <div className="flex min-h-full flex-1 flex-col">
       <AppBar synthetic={isSyntheticSource()}>
         {now != null && (
@@ -94,7 +102,7 @@ export function ChamberUtilisationDashboard({ navigation }: Props) {
           </div>
         ) : (
           <>
-            <div className="sticky top-0 z-30 -mx-4 border-b border-line bg-page/95 px-4 py-2.5 backdrop-blur lg:-mx-6 lg:px-6">
+            <div className="relative z-30 -mx-4 border-b border-line bg-page px-4 py-2.5 lg:-mx-6 lg:px-6">
               <DashboardFilters
                 filters={filters}
                 chambers={workload.data?.chambers ?? []}
@@ -142,6 +150,7 @@ export function ChamberUtilisationDashboard({ navigation }: Props) {
                 onScaleChange={(scale) => setScaleChoice({ rangeKey, scale })}
                 onSelectTest={selectTest}
                 onSelectChamber={selectChamber}
+                itemsForWindow={itemsForWindow}
                 busy={busy}
               />
             </div>

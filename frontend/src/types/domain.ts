@@ -36,7 +36,6 @@ export interface Chamber {
   /** Equipment class, e.g. "Walk-in Temp/Humidity". */
   model: string;
   volumeM3: number;
-  bay: string;
   /** Test types the chamber is technically able to run. */
   supportedTestTypes: TestType[];
   /** Chamber counts toward capacity only while in service. */

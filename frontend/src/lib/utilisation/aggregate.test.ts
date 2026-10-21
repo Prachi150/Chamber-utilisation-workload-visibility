@@ -9,7 +9,7 @@ const custom = (granularity: Granularity, start: number, end: number) => buildPe
 import type { WorkloadDataset } from "@/types/domain";
 
 const NOW = new Date(2026, 9, 1, 10, 0).getTime(); // Thu 01 Oct 2026, 10:00 local
-const ALL: WorkloadFilters = { chamberId: "all", testType: "all", productCategory: "all", testStatus: "all" };
+const ALL: WorkloadFilters = { chamberIds: [], testType: "all", productCategory: "all", testStatus: "all" };
 const data: WorkloadDataset = generateMockWorkload(NOW);
 const close = (a: number, b: number) => expect(Math.abs(a - b)).toBeLessThan(1e-6);
 

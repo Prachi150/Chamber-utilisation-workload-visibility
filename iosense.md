@@ -19,7 +19,7 @@ All data enters through one port: `ChamberDataSource.getWorkload({ from, to }, {
 in `frontend/src/services/data-source/types.ts`. It must return a `WorkloadDataset`
 (`frontend/src/types/domain.ts`):
 
-- `chambers[]`: id, name, model, bay, supported test types, in-service window
+- `chambers[]`: id, name, model, supported test types, in-service window
 - `tests[]`: planned start/end, actual start/end, expected end, status, part/category/type
 - `downtime[]`: start/end, reason, scheduled flag
 - `coverage`: `historyFrom` / `planningHorizon` (periods outside this window render as **N/A**, never 0%)

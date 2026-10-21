@@ -62,14 +62,36 @@ function slice(r: Range, first: (d: Date) => Date, next: (d: Date) => Date, make
   return out;
 }
 
-const months = (r: Range) => slice(r, startOfMonth, (d) => addMonths(d, 1), (s) => ({ label: format(s, "MMMM yyyy") }));
+/**
+ * Widen a range to whole columns of the scale (whole hours, days, ISO weeks or
+ * months), so the first and last columns are never slivers with clipped labels.
+ * The part outside the selected range is drawn shaded.
+ */
+export function alignToColumns(r: Range, scale: TimeScale): Range {
+  const ceil = (floor: (d: Date) => Date, step: (d: Date) => Date) => {
+    const f = floor(new Date(r.end));
+    return f.getTime() === r.end ? r.end : step(f).getTime();
+  };
+  if (scale === "day") {
+    if (r.end - r.start <= 3 * DAY) return { start: startOfHour(r.start).getTime(), end: ceil(startOfHour, (d) => addHours(d, 1)) };
+    return { start: startOfDay(r.start).getTime(), end: ceil(startOfDay, (d) => addDays(d, 1)) };
+  }
+  if (scale === "week") {
+    const sow = (d: Date) => startOfWeek(d, WEEK_OPTS);
+    return { start: sow(new Date(r.start)).getTime(), end: ceil(sow, (d) => addWeeks(d, 1)) };
+  }
+  return { start: startOfMonth(r.start).getTime(), end: ceil(startOfMonth, (d) => addMonths(d, 1)) };
+}
+
+/** Group cells carry a short form in `sublabel` for narrow edge slices. */
+const months = (r: Range) => slice(r, startOfMonth, (d) => addMonths(d, 1), (s) => ({ label: format(s, "MMMM yyyy"), sublabel: format(s, "MMM") }));
 
 export function buildAxis(r: Range, scale: TimeScale): TimeAxis {
   if (scale === "day") {
     // Very short ranges zoom to hours so the daily view stays readable.
     if (r.end - r.start <= 3 * DAY) {
       return {
-        groups: slice(r, startOfDay, (d) => addDays(d, 1), (s) => ({ label: format(s, "EEE, dd MMM yyyy") })),
+        groups: slice(r, startOfDay, (d) => addDays(d, 1), (s) => ({ label: format(s, "EEE, dd MMM yyyy"), sublabel: format(s, "dd MMM") })),
         columns: slice(r, startOfHour, (d) => addHours(d, 1), (s) => ({ label: format(s, "HH") })),
         minColWidth: 30,
       };
