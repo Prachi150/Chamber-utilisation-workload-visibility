@@ -1,19 +1,30 @@
-import type { WorkloadDataset, WorkloadQuery } from "@/types/domain";
+import type { MachineTime, WorkloadDataset, WorkloadQuery } from "@/types/domain";
 
 /**
- * Port that every workload provider implements.
- *
- * The dashboard only ever talks to this interface. Swapping the mock for the
- * on-prem application means writing one adapter that maps its API responses
- * onto `WorkloadDataset` – no component changes.
+ * Port that the workload provider implements. The dashboard only ever talks to this
+ * interface; today the one implementation is the live IOsense API.
  */
 export interface ChamberDataSource {
-  readonly id: string;
-  /** True when the data is synthetic and must be labelled as such in the UI. */
-  readonly isSynthetic: boolean;
+  /** Short name for the header badge. */
+  readonly label: string;
+  /** Present when the source needs the user to sign in. */
+  readonly auth?: {
+    signIn(token: string): Promise<void>;
+    signOut(): void;
+    /** A token passed in the link (e.g. `#sso=…`), consumed once. */
+    takeTokenFromUrl(): string | null;
+    /** Where users get a token (the source's own web app). */
+    readonly portalUrl?: string;
+  };
   /**
    * Return every chamber plus all tests and downtime that overlap the
    * requested window. `asOf` defines "now" for status derivation.
+   * Throws AuthRequiredError when the user must sign in.
    */
   getWorkload(query: WorkloadQuery, options?: { asOf?: number; signal?: AbortSignal }): Promise<WorkloadDataset>;
+  /**
+   * Run/stop time per chamber for exactly this window (the selected date range), when the
+   * source reports it. Throws AuthRequiredError like getWorkload; other failures become a note.
+   */
+  getMachineTime?(window: WorkloadQuery, options?: { signal?: AbortSignal }): Promise<MachineTime>;
 }

@@ -13,6 +13,25 @@ export interface Segment {
 export const overlapMs = (aStart: number, aEnd: number, bStart: number, bEnd: number) =>
   Math.max(0, Math.min(aEnd, bEnd) - Math.max(aStart, bStart));
 
+/**
+ * Hours covered by the union of intervals – time is counted once even when
+ * several tests share a chamber at the same moment.
+ */
+export function unionHours(intervals: { start: number; end: number }[]): number {
+  if (!intervals.length) return 0;
+  const sorted = [...intervals].sort((a, b) => a.start - b.start);
+  let total = 0;
+  let { start, end } = sorted[0];
+  for (const iv of sorted.slice(1)) {
+    if (iv.start <= end) end = Math.max(end, iv.end);
+    else {
+      total += end - start;
+      ({ start, end } = iv);
+    }
+  }
+  return (total + end - start) / HOUR_MS;
+}
+
 export const overlapHours = (seg: { start: number; end: number }, start: number, end: number) =>
   overlapMs(seg.start, seg.end, start, end) / HOUR_MS;
 

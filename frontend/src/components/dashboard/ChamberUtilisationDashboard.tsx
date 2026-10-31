@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
-import { AlertTriangle, FileSpreadsheet, Filter, Loader2, RefreshCw } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { AlertTriangle, FileSpreadsheet, Filter, Info, Loader2, LogOut, RefreshCw } from "lucide-react";
 import { useDashboardFilters } from "@/hooks/useDashboardFilters";
 import { useReferenceClock, useWorkloadData } from "@/hooks/useWorkloadData";
 import { buildDashboardModel, chamberWindowDetail, createEngine } from "@/lib/utilisation/aggregate";
@@ -9,12 +9,14 @@ import { ACTIVE_DEFINITION } from "@/lib/utilisation/definition";
 import { buildPeriod, type Range } from "@/lib/utilisation/periods";
 import { autoScale, type TimeScale } from "@/lib/timeline/scale";
 import { formatDateTime } from "@/lib/format";
-import { isSyntheticSource } from "@/services/workloadService";
+import { getDataSource, type ChamberDataSource } from "@/services/data-source";
+import { loadRuntimeConfig } from "@/lib/runtimeConfig";
 import { exportWorkloadWorkbook } from "@/services/exportWorkbook";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { DashboardFilters } from "./DashboardFilters";
 import { DrillDownDrawer, type DashboardNavigation, type DrillSelection } from "./DrillDownDrawer";
 import { ChamberGantt } from "./ChamberGantt";
+import { SignInPanel } from "./SignInPanel";
 
 interface Props {
   /** Optional hand-off into the host application's Chamber / Test Detail pages. */
@@ -22,7 +24,17 @@ interface Props {
 }
 
 export function ChamberUtilisationDashboard({ navigation }: Props) {
-  const clock = useReferenceClock();
+  // Set on the client once the site's dashboard-config.json (the IOsense address) is read,
+  // so server and client render the same first frame.
+  const [source, setSource] = useState<ChamberDataSource | null>(null);
+  useEffect(() => {
+    let alive = true;
+    loadRuntimeConfig().then(() => alive && setSource(getDataSource()));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const clock = useReferenceClock(source != null);
   const { filters, update, setRange, reset } = useDashboardFilters(clock.now);
   const [selection, setSelection] = useState<DrillSelection | null>(null);
   // Time scale chosen on the timeline; falls back to a fit for the range whenever the range changes.
@@ -50,6 +62,33 @@ export function ChamberUtilisationDashboard({ navigation }: Props) {
     [engine],
   );
 
+  // A live link may carry the SSO token as #sso=…; exchange it once, then load.
+  const retry = workload.retry;
+  useEffect(() => {
+    const token = source?.auth?.takeTokenFromUrl();
+    if (token) source?.auth?.signIn(token).then(retry, () => retry());
+  }, [source, retry]);
+  const signIn = useCallback(
+    async (token: string) => {
+      await source?.auth?.signIn(token);
+      retry();
+    },
+    [source, retry],
+  );
+  const signOut = useCallback(() => {
+    source?.auth?.signOut();
+    retry();
+  }, [source, retry]);
+
+  // Filter choices come from the data, so they always match the source's own wording.
+  const options = useMemo(() => {
+    const uniq = (vals: string[]) => [...new Set(vals)].sort((a, b) => a.localeCompare(b));
+    const tests = workload.data?.tests ?? [];
+    return { testTypes: uniq(tests.map((t) => t.testType)), categories: uniq(tests.map((t) => t.productCategory)) };
+  }, [workload.data]);
+
+  const notices = [...(workload.data?.notices ?? []), ...(workload.data?.machineTime?.note ? [workload.data.machineTime.note] : [])];
+
   const busy = workload.isRefreshing;
   const now = clock.now;
   const rangeKey = period ? `${period.start}-${period.end}` : "";
@@ -60,7 +99,7 @@ export function ChamberUtilisationDashboard({ navigation }: Props) {
     setExporting(true);
     setExportError(null);
     try {
-      await exportWorkloadWorkbook({ rows: model.chamberRows, period, filters, definition: ACTIVE_DEFINITION, now });
+      await exportWorkloadWorkbook({ rows: model.chamberRows, period, filters, definition: ACTIVE_DEFINITION, now, machineTime: workload.data?.machineTime });
     } catch (e) {
       setExportError(e instanceof Error ? e.message : "Export failed.");
     } finally {
@@ -71,7 +110,7 @@ export function ChamberUtilisationDashboard({ navigation }: Props) {
   return (
     // The page scrolls with the browser's own scrollbar; the timeline never scrolls inside itself.
     <div className="flex min-h-full flex-1 flex-col">
-      <AppBar synthetic={isSyntheticSource()}>
+      <AppBar source={source}>
         {now != null && (
           <span className="hidden whitespace-nowrap text-xs text-white/60 md:inline">
             Data as of <span className="tabular font-medium text-white/90">{formatDateTime(now, now)}</span>
@@ -83,9 +122,16 @@ export function ChamberUtilisationDashboard({ navigation }: Props) {
         <button type="button" onClick={clock.refresh} disabled={workload.status === "loading"} className={BAR_BUTTON}>
           <RefreshCw size={13} className={workload.status === "loading" ? "animate-spin" : ""} /> Refresh
         </button>
+        {source?.auth && workload.status !== "signin" && (
+          <button type="button" onClick={signOut} className={BAR_BUTTON}>
+            <LogOut size={13} /> Sign out
+          </button>
+        )}
       </AppBar>
       <main className="mx-auto w-full max-w-[1720px] flex-1 px-4 pb-10 lg:px-6">
-        {!filters || !period || now == null || workload.isInitialLoad || (!model && workload.status !== "error") ? (
+        {workload.status === "signin" ? (
+          <SignInPanel reason={workload.error} onSignIn={signIn} portalUrl={source?.auth?.portalUrl} />
+        ) : !filters || !period || now == null || workload.isInitialLoad || (!model && workload.status !== "error") ? (
           <TimelineSkeleton />
         ) : !model ? (
           <div className="mt-4 rounded-md border border-line bg-surface">
@@ -106,6 +152,8 @@ export function ChamberUtilisationDashboard({ navigation }: Props) {
               <DashboardFilters
                 filters={filters}
                 chambers={workload.data?.chambers ?? []}
+                testTypes={options.testTypes}
+                categories={options.categories}
                 now={now}
                 onChange={update}
                 onRangeChange={setRange}
@@ -125,6 +173,17 @@ export function ChamberUtilisationDashboard({ navigation }: Props) {
                 <button type="button" onClick={workload.retry} className="ml-auto font-medium underline">
                   Retry
                 </button>
+              </div>
+            )}
+
+            {notices.length > 0 && (
+              <div role="note" className="mt-3 flex gap-2 rounded border border-line bg-surface px-3 py-2 text-xs text-ink-2">
+                <Info size={14} className="mt-px shrink-0 text-brand-600" />
+                <ul className="space-y-0.5">
+                  {notices.map((n) => (
+                    <li key={n}>{n}</li>
+                  ))}
+                </ul>
               </div>
             )}
 
@@ -151,6 +210,7 @@ export function ChamberUtilisationDashboard({ navigation }: Props) {
                 onSelectTest={selectTest}
                 onSelectChamber={selectChamber}
                 itemsForWindow={itemsForWindow}
+                machineTime={workload.data?.machineTime}
                 busy={busy}
               />
             </div>
@@ -161,6 +221,7 @@ export function ChamberUtilisationDashboard({ navigation }: Props) {
                 engine={engine}
                 period={period}
                 heatRows={model.heatmap.rows}
+                machineTime={workload.data?.machineTime}
                 navigation={navigation}
                 onClose={closeDrawer}
                 onSelect={setSelection}
@@ -186,8 +247,8 @@ function TimelineSkeleton() {
 const BAR_BUTTON =
   "inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded border border-white/20 px-2.5 text-[13px] font-medium text-white/90 outline-none transition-colors hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-white/60 disabled:opacity-50";
 
-/** Single page header: title on the left, data timestamp and page actions on the right. */
-function AppBar({ synthetic, children }: { synthetic: boolean; children: React.ReactNode }) {
+/** Single page header: title on the left, data source, timestamp and page actions on the right. */
+function AppBar({ source, children }: { source: ChamberDataSource | null; children: React.ReactNode }) {
   return (
     <header className="bg-nav text-white">
       <div className="mx-auto flex min-h-14 w-full max-w-[1720px] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2 lg:px-6">
@@ -196,12 +257,9 @@ function AppBar({ synthetic, children }: { synthetic: boolean; children: React.R
           <p className="hidden truncate text-[13px] text-white/60 lg:block">Capacity, workload and availability across reliability test chambers</p>
         </div>
         <div className="flex items-center gap-2.5">
-          {synthetic && (
-            <span
-              title="This prototype runs on a synthetic data layer. Connect the on-prem workload API to show live data."
-              className="hidden shrink-0 rounded border border-[#f2c879]/60 bg-[#f2c879]/10 px-2 py-0.5 text-[11px] font-medium text-[#f6d79b] sm:inline"
-            >
-              Prototype · synthetic data
+          {source && (
+            <span data-testid="source-badge" className="hidden shrink-0 items-center gap-1.5 rounded border border-white/25 bg-white/10 px-2 py-0.5 text-[11px] font-medium text-white/85 sm:inline-flex">
+              <span aria-hidden className="size-1.5 rounded-full bg-[#4ade80]" /> {source.label}
             </span>
           )}
           {children}

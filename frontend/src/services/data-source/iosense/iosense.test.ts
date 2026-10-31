@@ -1,0 +1,175 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createEngine, chamberStats, type WorkloadFilters } from "@/lib/utilisation/aggregate";
+import { toTestRun, type RawTestLog } from "./adapter";
+import { formatDaysHours } from "@/lib/format";
+import { iosenseLiveSource } from "./iosenseDataSource";
+import { setToken } from "./auth";
+import { CHAMBERS } from "./config";
+import { AuthRequiredError } from "../errors";
+import { IDLE_CHAMBER, runDownTime, testLogsPage } from "@/tests/fixtures/testLogs";
+
+const NOW = Date.parse("2026-10-31T06:45:00Z");
+const row = (over: Partial<RawTestLog>): RawTestLog => ({
+  _id: "x",
+  devID: "LGPLC_L1",
+  testName: "Hot & Cold",
+  testType: "MP",
+  productCategory: "AC - Air Conditioner",
+  startDateTime: "2026-10-10T06:47:00.000Z",
+  endDateTime: "2026-10-10T21:47:00.000Z",
+  status: "In Progress",
+  ...over,
+});
+
+describe("IOsense test log → TestRun", () => {
+  it("trusts 'Completed'", () => {
+    const t = toTestRun(row({ status: "Completed" }), NOW)!;
+    expect(t.status).toBe("completed");
+    expect(t.actualEnd).toBe(Date.parse("2026-10-10T21:47:00.000Z"));
+  });
+
+  it("an 'In Progress' test whose end date has passed is completed – as LG's own pages show it", () => {
+    expect(toTestRun(row({ status: "In Progress" }), NOW)!.status).toBe("completed");
+  });
+
+  it("'Not Started' rows follow their dates (LG shows past ones as Completed)", () => {
+    expect(toTestRun(row({ status: "Not Started" }), NOW)!.status).toBe("completed");
+    const t = toTestRun(row({ status: "Not Started", startDateTime: "2026-10-30T00:00:00Z", endDateTime: "2026-11-02T00:00:00Z" }), NOW)!;
+    expect(t.status).toBe("running");
+    expect(t.expectedEnd).toBe(Date.parse("2026-11-02T00:00:00Z"));
+  });
+
+  it("future work is planned; planned duration (hours) sets the planned end", () => {
+    const t = toTestRun(row({ status: "Not Started", startDateTime: "2026-11-05T00:00:00Z", endDateTime: null, plannedDuration: 48 }), NOW)!;
+    expect(t.status).toBe("planned");
+    expect(t.plannedEnd - t.plannedStart).toBe(48 * 3_600_000);
+  });
+
+  it("every logged test counts, however short", () => {
+    const blip = toTestRun(row({ status: "Not Started", startDateTime: "2026-10-01T09:03:48Z", endDateTime: "2026-10-01T09:03:54Z" }), NOW)!;
+    expect(blip.status).toBe("completed");
+    expect(blip.actualEnd! - blip.actualStart!).toBe(6_000);
+  });
+
+  it("cleans whitespace and drops rows without a start date", () => {
+    expect(toTestRun(row({ testName: "Oil Test \n(Olive oil)  ", partName: " PCB Assembly,Main  " }), NOW)).toMatchObject({ testName: "Oil Test (Olive oil)", partName: "PCB Assembly,Main" });
+    expect(toTestRun(row({ startDateTime: null }), NOW)).toBeNull();
+  });
+});
+
+/** Stands in for LG's IOsense behind fetch, answering with the made-up rows in tests/fixtures. */
+function stubIOsense(opts: { fail?: string[]; expired?: boolean } = {}) {
+  const calls: { url: string; body: { devID: string; startTime: string; endTime: string }; headers: Record<string, string> }[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body));
+      calls.push({ url, body, headers: init.headers as Record<string, string> });
+      const reply = (json: unknown, status = 200) => new Response(JSON.stringify(json), { status, headers: { "Content-Type": "application/json" } });
+      if (opts.expired) return reply({ success: false, errors: ["Invalid Authorization Bearer! please login again"] });
+      if (opts.fail?.includes(body.devID)) return reply({ success: false, errors: ["Internal server error"] }, 500);
+      const logs = url.match(/\/LGEC\/testLogs\/(\d+)\/(\d+)$/);
+      return reply({ success: true, data: logs ? testLogsPage(body, Number(logs[1]), Number(logs[2])) : runDownTime(body.devID) });
+    }),
+  );
+  return calls;
+}
+
+beforeEach(() => {
+  const store = new Map<string, string>();
+  vi.stubGlobal("sessionStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) });
+  setToken("Bearer eyJ.fake.session");
+});
+
+// "This Month" on LG's pages = 1–31 Oct IST.
+const october = { from: Date.parse("2026-09-30T18:30:00.000Z"), to: Date.parse("2026-10-31T18:30:00.000Z") };
+const ALL: WorkloadFilters = { chamberIds: [], testType: "all", productCategory: "all", testStatus: "all" };
+
+describe("IOsense live source (LGEC/testLogs)", () => {
+  it("lists all 12 chambers as named on the Overview, and pages through every chamber's logs", async () => {
+    const calls = stubIOsense();
+    const data = await iosenseLiveSource.getWorkload(october, { asOf: NOW });
+    expect(data.chambers.map((c) => c.name)).toEqual([
+      "Chamber 01", "Chamber 04", "Chamber 05", "Chamber 07", "Chamber 08", "Chamber 09",
+      "Chamber 11", "Chamber 12", "Chamber B", "Chamber C", "Chamber D", "Chamber F",
+    ]);
+    expect(data.chambers.map((c) => c.id)).toEqual(CHAMBERS.map((c) => c.devID));
+    expect(data.chambers.find((c) => c.name === "Chamber 09")?.id).toBe("LGPLC_M1"); // Overview link: devID=LGPLC_M1
+    // Chamber 12 has more than one page of logs; all of them arrive.
+    const window = { devID: "LGPLC_A1", startTime: new Date(october.from).toISOString(), endTime: new Date(october.to).toISOString() };
+    expect(testLogsPage(window, 1, 100).totalCount).toBeGreaterThan(100);
+    expect(data.tests.filter((t) => t.chamberId === "LGPLC_A1")).toHaveLength(testLogsPage(window, 1, 100).totalCount);
+    expect(calls.some((c) => c.body.devID === "LGPLC_A1" && c.url.endsWith("/testLogs/2/100"))).toBe(true);
+    // Every call carries the session and LG's headers; nothing but the two read-only calls is made.
+    for (const c of calls) {
+      expect(c.headers).toMatchObject({ Authorization: "Bearer eyJ.fake.session", organisation: "http://10.102.120.46", "ngsw-bypass": "true" });
+      expect(c.url).toMatch(/^http:\/\/10\.102\.120\.46:3002\/api\/account\/LGEC\/testLogs\/\d+\/100$/);
+    }
+    expect(data.notices).toEqual([]);
+  });
+
+  it("an idle chamber reads 0%; a chamber that failed to load shows no data, never 0%", async () => {
+    stubIOsense({ fail: ["LGPLC_M1"] });
+    const data = await iosenseLiveSource.getWorkload(october, { asOf: NOW });
+    expect(data.coverage.byChamber?.LGPLC_M1).toBeNull();
+    expect(data.notices?.join(" ")).toMatch(/^Chamber 09 could not be loaded: Internal server error/);
+    const engine = createEngine(data, ALL);
+    const m1 = chamberStats(engine, engine.byId.get("LGPLC_M1")!, { start: october.from, end: october.to });
+    expect(m1.hasData).toBe(false);
+    expect(m1.utilisation).toBeNull();
+    const idle = chamberStats(engine, engine.byId.get(IDLE_CHAMBER)!, { start: october.from, end: october.to });
+    expect(idle.hasData).toBe(true);
+    expect(idle.utilisation).toBe(0);
+  });
+
+  it("a rejected session asks for sign-in again instead of showing an error", async () => {
+    stubIOsense({ expired: true });
+    await expect(iosenseLiveSource.getWorkload(october, { asOf: NOW })).rejects.toBeInstanceOf(AuthRequiredError);
+  });
+
+  it("derives statuses from the dates: Chamber 01's THB runs on 31 Oct; a stale 'In Progress' is completed", async () => {
+    stubIOsense();
+    const data = await iosenseLiveSource.getWorkload(october, { asOf: NOW });
+    expect(data.tests.find((t) => t.id === "LGPLC_J1-THB")?.status).toBe("running");
+    expect(data.tests.find((t) => t.id === "LGPLC_L1-ADH")?.status).toBe("completed");
+  });
+
+  it("parallel tests never push a chamber over 100%", async () => {
+    stubIOsense();
+    const engine = createEngine(await iosenseLiveSource.getWorkload(october, { asOf: NOW }), ALL);
+    const stats = engine.chambersInScope.map((idx) => chamberStats(engine, idx, { start: october.from, end: october.to }));
+    expect(stats.every((s) => s.hasData)).toBe(true);
+    for (const s of stats) {
+      expect(s.utilisation!).toBeGreaterThanOrEqual(0);
+      expect(s.utilisation!).toBeLessThanOrEqual(100);
+    }
+  });
+});
+
+describe("IOsense runtime / downtime (LGEC/runTimeDownTime)", () => {
+  it("asks for exactly the selected range, with LG's inclusive end", async () => {
+    const calls = stubIOsense();
+    await iosenseLiveSource.getMachineTime!(october);
+    expect(calls).toHaveLength(12);
+    for (const c of calls) {
+      expect(c.url).toBe("http://10.102.120.46:3002/api/account/LGEC/runTimeDownTime");
+      expect(c.body).toMatchObject({ startTime: "2026-09-30T18:30:00.000Z", endTime: "2026-10-31T18:29:59.999Z", search: {} });
+    }
+  });
+
+  it("figures are seconds: Chamber 12 for October reads exactly as LG's page (6 days 15 hrs / 5 days 15 hrs)", async () => {
+    stubIOsense();
+    const a1 = (await iosenseLiveSource.getMachineTime!(october)).byChamber.LGPLC_A1!;
+    expect(formatDaysHours(a1.runHours)).toBe("6 days 15 hrs");
+    expect(formatDaysHours(a1.downHours)).toBe("5 days 15 hrs");
+    expect(formatDaysHours(a1.runHours, true)).toBe("6d 15h");
+  });
+
+  it("a chamber whose figures fail is named, and shows no figure rather than zero", async () => {
+    stubIOsense({ fail: ["LGPLC_M1"] });
+    const m = await iosenseLiveSource.getMachineTime!(october);
+    expect(m.byChamber.LGPLC_M1).toBeNull();
+    expect(m.byChamber.LGPLC_K1).toEqual({ runHours: 0, downHours: 0 });
+    expect(m.note).toBe("Runtime and downtime could not be loaded for Chamber 09.");
+  });
+});

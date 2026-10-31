@@ -1,0 +1,158 @@
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { expect, test, type Page } from "@playwright/test";
+import { API, GOOD_SSO, SESSION, openSignedIn, replayIOsense } from "./replay";
+
+/**
+ * IOsense integration, end to end. LG's on-prem server cannot be reached from here, so a stand-in
+ * (replay.ts) answers through the same contract with made-up rows: SSO exchange, paged
+ * LGEC/testLogs, LGEC/runTimeDownTime, CORS, and the "Invalid Authorization Bearer" reply for an
+ * expired session.
+ */
+const SHOTS = "test-results/screenshots";
+const NOW = "now=2026-10-31T06:45";
+
+// LG's users are in India; "Current Month" here must equal "This Month" on LG's pages.
+test.use({ timezoneId: "Asia/Kolkata" });
+
+const rows = (page: Page) => page.locator('[data-testid^="gantt-row-"]');
+
+test("asks for an SSO token, exchanges it, then loads every chamber with paging", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  const { calls } = await replayIOsense(page);
+  await page.goto(`/?${NOW}&range=currentMonth`);
+  await expect(page.getByRole("heading", { name: "Sign in to IOsense" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open IOsense" })).toHaveAttribute("href", "http://10.102.120.46");
+  await page.screenshot({ path: `${SHOTS}/21-iosense-sign-in.png` });
+
+  await page.getByLabel("SSO token").fill("wrong");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.locator("form").getByRole("alert")).toContainText("SSO token was not accepted: Invalid SSO token");
+
+  await page.getByLabel("SSO token").fill(GOOD_SSO);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(rows(page)).toHaveCount(12);
+  await expect(page.getByTestId("source-badge")).toContainText("IOsense live");
+
+  // All 12 chambers, in the Overview's order and names.
+  const names = await rows(page).evaluateAll((els) => els.map((e) => e.querySelector("span span")?.textContent));
+  expect(names).toEqual(["Chamber 01", "Chamber 04", "Chamber 05", "Chamber 07", "Chamber 08", "Chamber 09", "Chamber 11", "Chamber 12", "Chamber B", "Chamber C", "Chamber D", "Chamber F"]);
+  // Session token kept for this tab only, without the "Bearer " prefix.
+  expect(await page.evaluate(() => sessionStorage.getItem("chamberUtil.iosense.accessToken"))).toBe(SESSION);
+  // Read-only calls only, every one authorised, every chamber asked for, Chamber 12 paged.
+  const logCalls = calls.filter((c) => c.path.includes("/LGEC/testLogs/"));
+  expect(logCalls.every((c) => c.auth === `Bearer ${SESSION}`)).toBe(true);
+  expect(new Set(logCalls.map((c) => (c.body as { devID: string }).devID)).size).toBe(12);
+  expect(logCalls.some((c) => c.path.endsWith("/testLogs/2/100"))).toBe(true);
+  // Runtime/downtime asked for exactly LG's "This Month" window, per chamber.
+  const runCalls = calls.filter((c) => c.path.endsWith("/LGEC/runTimeDownTime"));
+  expect(runCalls).toHaveLength(12);
+  for (const c of runCalls) expect(c.body).toMatchObject({ startTime: "2026-09-30T18:30:00.000Z", endTime: "2026-10-31T18:29:59.999Z", search: {} });
+  await expect(page.getByTestId("gantt-row-LGPLC_J1")).toContainText("Runtime 4d 4h");
+  await expect(page.getByTestId("gantt-row-LGPLC_A1")).toContainText("Downtime 5d 15h");
+  expect(calls.some((c) => /update/i.test(c.path))).toBe(false);
+  // Filters use LG's own wording.
+  await expect(page.getByLabel("Test type").locator("option")).toContainText(["All test types", "MP", "Reliability"]);
+  await expect(page.getByLabel("Product category").locator("option")).toContainText(["AC - Air Conditioner", "REF - Refrigerator"]);
+  await page.screenshot({ path: `${SHOTS}/22-iosense-live.png`, fullPage: true });
+  expect(errors).toEqual([]);
+});
+
+test("a running THB test on Chamber 01 opens with its LG fields", async ({ page }) => {
+  await replayIOsense(page);
+  await openSignedIn(page, `${NOW}&range=currentMonth`);
+  await page.getByRole("button", { name: /^THB, Chamber 01, Running/ }).click();
+  const drawer = page.getByRole("dialog");
+  for (const field of ["EBR00000001", "INHOUSE", "inspector.one@example.com", "REF - Refrigerator", "Inspector"]) await expect(drawer).toContainText(field);
+});
+
+test("tests past their end date show as Completed, as on LG's chamber page", async ({ page }) => {
+  await replayIOsense(page);
+  await openSignedIn(page, `${NOW}&range=currentMonth&chamber=LGPLC_L1`);
+  await page.getByRole("button", { name: /^Adhesion test, Chamber 11, Completed/ }).click(); // stored "In Progress", ended 10 Oct
+  await expect(page.getByRole("dialog")).toContainText("Completed");
+});
+
+test("Chamber 12's panel shows its runtime and downtime in LG's words", async ({ page }) => {
+  await replayIOsense(page);
+  await openSignedIn(page, `${NOW}&range=currentMonth`);
+  await page.getByTestId("gantt-row-LGPLC_A1").click();
+  const drawer = page.getByRole("dialog");
+  await expect(drawer).toContainText("6 days 15 hrs");
+  await expect(drawer).toContainText("5 days 15 hrs");
+  await expect(drawer).toContainText("Reported by the chamber in IOsense for this date range.");
+  await page.screenshot({ path: `${SHOTS}/23-chamber12-runtime.png` });
+});
+
+test("a chamber IOsense doesn't answer for shows no data, never 0%; an idle one shows 0%", async ({ page }) => {
+  await replayIOsense(page, { fail: ["LGPLC_M1"] });
+  await openSignedIn(page, `${NOW}&range=currentMonth`);
+  const failed = page.getByTestId("gantt-row-LGPLC_M1");
+  await expect(failed).toContainText("Chamber 09");
+  await expect(failed).toContainText("No data for this range");
+  await expect(failed).not.toContainText("%");
+  await expect(page.getByRole("note")).toContainText("Chamber 09 could not be loaded");
+  await expect(page.getByRole("note")).toContainText("Runtime and downtime could not be loaded for Chamber 09.");
+  const idle = page.getByTestId("gantt-row-LGPLC_N1"); // Chamber 08: IOsense has no tests for it
+  await expect(idle).toContainText(/% *0 \/ 744 h/);
+});
+
+test("an expired session returns to sign-in; Sign out clears the session", async ({ page }) => {
+  const replay = await replayIOsense(page);
+  await openSignedIn(page, NOW);
+  await expect(rows(page)).toHaveCount(12);
+
+  // The next load gets "Invalid Authorization Bearer!" with HTTP 200.
+  replay.expire();
+  await page.getByTestId("period-label").click();
+  await page.getByRole("option", { name: "Previous Month" }).click();
+  await expect(page.getByRole("heading", { name: "Sign in to IOsense" })).toBeVisible();
+  await expect(page.getByText(/session has expired or was rejected/)).toBeVisible();
+});
+
+test("a link carrying #sso= signs in without the form and drops the token from the address bar", async ({ page }) => {
+  await replayIOsense(page);
+  await page.goto(`/?${NOW}#sso=${GOOD_SSO}`);
+  await expect(rows(page)).toHaveCount(12);
+  expect(page.url()).not.toContain("sso=");
+
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("heading", { name: "Sign in to IOsense" })).toBeVisible();
+  expect(await page.evaluate(() => sessionStorage.getItem("chamberUtil.iosense.accessToken"))).toBeNull();
+});
+
+/* ------------------------------------------------------------------ */
+/* The package that runs inside LG's network (npm run package:lg)     */
+/* ------------------------------------------------------------------ */
+
+const LG_SITE = "release/chamber-utilisation-lg/site";
+const isFile = (path: string) => existsSync(path) && statSync(path).isFile();
+
+test.describe("LG package", () => {
+  test.skip(!isFile(join(LG_SITE, "index.html")), "Build the package first: npm run package:lg");
+
+  test("serves the dashboard and its IOsense settings, and signs in to live data", async ({ page, baseURL }) => {
+    expect(JSON.parse(readFileSync(join(LG_SITE, "dashboard-config.json"), "utf8"))).toEqual({
+      iosenseApiUrl: API,
+      iosenseOrganisation: "http://10.102.120.46",
+    });
+    // Every dashboard request is answered from the package's files, as its server would.
+    await page.route(`${baseURL}/**`, (route) => {
+      const pathname = decodeURIComponent(new URL(route.request().url()).pathname);
+      const file = join(LG_SITE, pathname.endsWith("/") ? `${pathname}index.html` : pathname);
+      return isFile(file) ? route.fulfill({ path: file }) : route.fulfill({ status: 404, path: join(LG_SITE, "404.html") });
+    });
+    await replayIOsense(page);
+    await page.goto(`/?${NOW}&range=currentMonth`);
+    await expect(page.getByRole("heading", { name: "Sign in to IOsense" })).toBeVisible();
+
+    await page.getByLabel("SSO token").fill(GOOD_SSO);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(rows(page)).toHaveCount(12);
+    await expect(page.getByTestId("source-badge")).toContainText("IOsense live");
+    await expect(page.getByTestId("gantt-row-LGPLC_A1")).toContainText("Downtime 5d 15h");
+    await page.screenshot({ path: `${SHOTS}/24-lg-package-live.png`, fullPage: true });
+  });
+});

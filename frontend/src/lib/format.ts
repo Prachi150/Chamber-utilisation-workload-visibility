@@ -47,6 +47,19 @@ export function formatDuration(hours: number | null | undefined): string {
   return h ? `${d}d ${h}h` : `${d}d`;
 }
 
+/**
+ * "6 days 15 hrs" (or compact "6d 15h"). Whole hours rounded down, which is how
+ * LG's IOsense chamber page shows runtime and downtime, so the numbers match it.
+ */
+export function formatDaysHours(hours: number | null | undefined, compact = false): string {
+  if (hours == null || !Number.isFinite(hours)) return "—";
+  const total = Math.floor(hours + 1e-9);
+  const d = Math.floor(total / 24);
+  const h = total % 24;
+  if (compact) return d ? `${d}d ${h}h` : `${h}h`;
+  return [d ? `${d} day${d === 1 ? "" : "s"}` : "", `${h} hr${h === 1 ? "" : "s"}`].filter(Boolean).join(" ");
+}
+
 /** "in 2d 4h" / "2d 4h ago". */
 export function formatRelative(ms: number, now: number): string {
   const diffH = (ms - now) / 3_600_000;

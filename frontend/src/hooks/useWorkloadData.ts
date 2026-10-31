@@ -4,12 +4,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkloadDataset } from "@/types/domain";
 import type { Period } from "@/lib/utilisation/periods";
 import { fetchWorkloadForPeriod } from "@/services/workloadService";
+import { AuthRequiredError } from "@/services/data-source";
 
 /**
- * Reference clock. Pinned via `?now=2026-10-01T10:00` for demos and tests,
- * otherwise the browser clock rounded to the minute.
+ * Reference clock: `?now=2026-10-01T10:00` when given (tests), else the browser clock.
+ * Rounded to the minute. Starts once `ready` (the site's settings are loaded), so the first
+ * request already goes to the right IOsense address.
  */
-export function useReferenceClock() {
+export function useReferenceClock(ready: boolean) {
   const [now, setNow] = useState<number | null>(null);
   const read = useCallback(() => {
     const pinned = new URLSearchParams(window.location.search).get("now");
@@ -18,14 +20,15 @@ export function useReferenceClock() {
     return Math.floor(base / 60_000) * 60_000;
   }, []);
   useEffect(() => {
+    if (!ready) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- clock is client-only to avoid hydration drift.
     setNow(read());
-  }, [read]);
+  }, [ready, read]);
   const refresh = useCallback(() => setNow(read()), [read]);
   return { now, refresh };
 }
 
-type Status = "idle" | "loading" | "ready" | "error";
+type Status = "idle" | "loading" | "ready" | "error" | "signin";
 
 /**
  * Loads the dataset for a period. Previous data is kept while a new request
@@ -60,7 +63,8 @@ export function useWorkloadData(period: Pick<Period, "start" | "end" | "previous
       .catch((e: unknown) => {
         if (ac.signal.aborted || (e instanceof DOMException && e.name === "AbortError")) return;
         setError(e instanceof Error ? e.message : "Unable to load chamber workload.");
-        setStatus("error");
+        // A missing or rejected session asks for sign-in instead of showing an error.
+        setStatus(e instanceof AuthRequiredError ? "signin" : "error");
       });
     return () => ac.abort();
   }, [start, end, prevStart, prevEnd, asOf, attempt]);

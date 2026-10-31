@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { generateMockWorkload } from "@/services/data-source/mock/generator";
+import { CHAMBERS } from "@/services/data-source/iosense/config";
+import { toChamber, toTestRuns } from "@/services/data-source/iosense/adapter";
+import { TEST_LOGS } from "@/tests/fixtures/testLogs";
 import { buildDashboardModel, chamberStats, createEngine, type WorkloadFilters } from "./aggregate";
-import { displaySpan } from "./intervals";
 import { buildPeriod, type Granularity, type PresetId } from "./periods";
 
 const preset = (granularity: Granularity, id: PresetId) => buildPeriod({ granularity, selection: { kind: "preset", preset: id }, now: NOW });
@@ -10,29 +11,20 @@ import type { WorkloadDataset } from "@/types/domain";
 
 const NOW = new Date(2026, 9, 1, 10, 0).getTime(); // Thu 01 Oct 2026, 10:00 local
 const ALL: WorkloadFilters = { chamberIds: [], testType: "all", productCategory: "all", testStatus: "all" };
-const data: WorkloadDataset = generateMockWorkload(NOW);
+/** The made-up IOsense rows (tests/fixtures), read as the live source reads them; history reaches back before the chambers were added. */
+const data: WorkloadDataset = {
+  asOf: NOW,
+  chambers: CHAMBERS.map(toChamber),
+  tests: toTestRuns([...TEST_LOGS], NOW).tests,
+  downtime: [],
+  coverage: { historyFrom: Date.parse("2024-12-01T00:00:00Z"), planningHorizon: Date.parse("2026-12-31T00:00:00Z") },
+};
 const close = (a: number, b: number) => expect(Math.abs(a - b)).toBeLessThan(1e-6);
 
-describe("mock workload", () => {
-  it("has 20 chambers with varied states", () => {
-    expect(data.chambers).toHaveLength(20);
-    const statuses = new Set(data.tests.map((t) => t.status));
-    expect(statuses).toEqual(new Set(["running", "planned", "completed"]));
-    expect(data.downtime.some((d) => d.start <= NOW && d.end > NOW)).toBe(true);
-  });
-
-  it("never overlaps occupancy and downtime within a chamber", () => {
-    for (const chamber of data.chambers) {
-      const spans = [
-        ...data.tests.filter((t) => t.chamberId === chamber.id).map(displaySpan),
-        ...data.downtime.filter((d) => d.chamberId === chamber.id).map((d) => ({ start: d.start, end: d.end })),
-      ].sort((a, b) => a.start - b.start);
-      for (let i = 1; i < spans.length; i++) expect(spans[i].start).toBeGreaterThanOrEqual(spans[i - 1].end);
-    }
-  });
-
-  it("is deterministic for the same clock", () => {
-    expect(generateMockWorkload(NOW).tests.length).toBe(data.tests.length);
+describe("test data", () => {
+  it("has LG's 12 chambers with running, planned and completed tests", () => {
+    expect(data.chambers).toHaveLength(12);
+    expect(new Set(data.tests.map((t) => t.status))).toEqual(new Set(["running", "planned", "completed"]));
   });
 });
 
@@ -84,9 +76,42 @@ describe("utilisation engine", () => {
 
   it("test filters narrow occupied hours but not physical idle time", () => {
     const period = preset("month", "currentMonth");
-    const filtered = buildDashboardModel(createEngine(data, { ...ALL, testType: "Damp Heat" }), period);
+    const filtered = buildDashboardModel(createEngine(data, { ...ALL, testType: "Reliability" }), period);
     const all = buildDashboardModel(engine, period);
     expect(filtered.kpis.total.occupiedHours).toBeLessThan(all.kpis.total.occupiedHours);
     close(filtered.kpis.total.idleHours, all.kpis.total.idleHours);
+  });
+});
+
+describe("parallel tests in one chamber", () => {
+  const H = 3_600_000;
+  const t0 = new Date(2026, 9, 5, 0, 0).getTime();
+  const chamber = data.chambers[0];
+  const run = (id: string, startH: number, endH: number) => ({
+    id,
+    chamberId: chamber.id,
+    testName: id,
+    testType: "MP",
+    productCategory: "AC - Air Conditioner",
+    partName: "p",
+    partNumber: "n",
+    supplier: "s",
+    quantity: 1,
+    plannedStart: t0 + startH * H,
+    plannedEnd: t0 + endH * H,
+    actualStart: t0 + startH * H,
+    actualEnd: t0 + endH * H,
+    status: "completed" as const,
+  });
+  // Three parts tested at the same time for 10 h, one more later on its own.
+  const parallel = { ...data, chambers: [chamber], tests: [run("a", 0, 10), run("b", 0, 10), run("c", 2, 8), run("d", 20, 22)], downtime: [] };
+
+  it("counts shared time once, so utilisation never exceeds 100%", () => {
+    const engine = createEngine(parallel, ALL);
+    const s = chamberStats(engine, engine.byId.get(chamber.id)!, { start: t0, end: t0 + 24 * H }, true);
+    close(s.occupiedHours, 12);
+    close(s.utilisation!, 50);
+    expect(s.tests).toHaveLength(4);
+    close(s.occupiedHours + s.otherOccupiedHours + s.idleHours + s.downtimeHours, 24);
   });
 });

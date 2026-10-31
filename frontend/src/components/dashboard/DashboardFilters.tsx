@@ -1,16 +1,13 @@
 "use client";
 
 import { RotateCcw } from "lucide-react";
-import type { Chamber, ProductCategory, TestStatus, TestType } from "@/types/domain";
+import type { Chamber, TestStatus } from "@/types/domain";
 import type { DashboardFilterState } from "@/hooks/useDashboardFilters";
 import type { WorkloadFilters } from "@/lib/utilisation/aggregate";
 import type { RangeSelection } from "@/lib/utilisation/periods";
 import { FilterSelect, type Option } from "@/components/ui/Controls";
 import { DateRangePicker } from "./DateRangePicker";
 import { ChamberMultiSelect } from "./ChamberMultiSelect";
-
-const TEST_TYPES: TestType[] = ["High Temperature", "Low Temperature", "Damp Heat", "Humidity Cycling", "Thermal Cycling", "Thermal Shock"];
-const CATEGORIES: ProductCategory[] = ["Refrigerator", "Washing Machine", "Air Conditioner", "Monitor / TV", "Microwave Oven", "Water Purifier"];
 
 const STATUS_OPTIONS: Option<TestStatus | "all">[] = [
   { value: "all", label: "All statuses" },
@@ -22,13 +19,16 @@ const STATUS_OPTIONS: Option<TestStatus | "all">[] = [
 interface Props {
   filters: DashboardFilterState;
   chambers: Chamber[];
+  /** Choices found in the loaded data (the source's own wording). */
+  testTypes: string[];
+  categories: string[];
   now: number;
   onChange: (patch: Partial<WorkloadFilters>) => void;
   onRangeChange: (range: RangeSelection) => void;
   onReset: () => void;
 }
 
-export function DashboardFilters({ filters, chambers, now, onChange, onRangeChange, onReset }: Props) {
+export function DashboardFilters({ filters, chambers, testTypes, categories, now, onChange, onRangeChange, onReset }: Props) {
   const dirty =
     filters.range.kind !== "preset" ||
     filters.range.preset !== "currentWeek" ||
@@ -47,7 +47,7 @@ export function DashboardFilters({ filters, chambers, now, onChange, onRangeChan
         label="Test type"
         value={filters.testType}
         width="w-40"
-        options={[{ value: "all", label: "All test types" }, ...TEST_TYPES.map((t) => ({ value: t, label: t }))]}
+        options={[{ value: "all", label: "All test types" }, ...withSelected(testTypes, filters.testType).map((t) => ({ value: t, label: t }))]}
         onChange={(testType) => onChange({ testType })}
       />
       <FilterSelect
@@ -55,7 +55,7 @@ export function DashboardFilters({ filters, chambers, now, onChange, onRangeChan
         label="Product category"
         value={filters.productCategory}
         width="w-40"
-        options={[{ value: "all", label: "All categories" }, ...CATEGORIES.map((c) => ({ value: c, label: c }))]}
+        options={[{ value: "all", label: "All categories" }, ...withSelected(categories, filters.productCategory).map((c) => ({ value: c, label: c }))]}
         onChange={(productCategory) => onChange({ productCategory })}
       />
       <FilterSelect
@@ -79,3 +79,6 @@ export function DashboardFilters({ filters, chambers, now, onChange, onRangeChan
     </div>
   );
 }
+
+/** Keeps a selection from the URL visible even when the loaded data has no such value. */
+const withSelected = (values: string[], selected: string) => (selected === "all" || values.includes(selected) ? values : [...values, selected]);

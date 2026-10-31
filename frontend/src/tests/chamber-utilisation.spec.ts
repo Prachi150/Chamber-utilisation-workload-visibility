@@ -1,17 +1,28 @@
 import { readFileSync } from "node:fs";
 import { inflateRawSync } from "node:zlib";
 import { expect, test, type Page } from "@playwright/test";
+import { openSignedIn, replayIOsense } from "./replay";
+import { MP_TESTS } from "./fixtures/testLogs";
 
-/** Pin the reference clock so assertions are deterministic. */
+/**
+ * These specs exercise the UI with a pinned clock, signed in to a stand-in for LG's IOsense that
+ * serves made-up test logs (fixtures/testLogs.ts). Sign-in and the API contract have their own spec.
+ */
 const NOW = "now=2026-10-01T10:00";
 const SHOTS = "test-results/screenshots";
+/** Test names that belong to type "MP" in the fixture. */
+const MP_NAMES = [...MP_TESTS, "Adhesion test"];
 
+const replayed = new WeakSet<Page>();
 async function open(page: Page, query = "") {
   const errors: string[] = [];
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   page.on("pageerror", (e) => errors.push(String(e)));
-  await page.goto(`/?${[NOW, query].filter(Boolean).join("&")}`);
-  await expect(page.locator("#test-timeline")).toBeVisible();
+  if (!replayed.has(page)) {
+    await replayIOsense(page);
+    replayed.add(page);
+  }
+  await openSignedIn(page, [NOW, query].filter(Boolean).join("&"));
   return errors;
 }
 
@@ -22,10 +33,11 @@ const bars = (page: Page) => page.locator('[data-testid^="gantt-bar-"]');
 test("opens on the timeline: every chamber as a row, tests as bars, no console errors", async ({ page }) => {
   const errors = await open(page);
   await expect(page.getByRole("heading", { level: 1, name: "Chamber Utilisation" })).toBeVisible();
-  await expect(page.locator('[data-testid^="gantt-row-"]')).toHaveCount(20);
+  await expect(page.getByTestId("source-badge")).toContainText("IOsense live");
+  await expect(page.locator('[data-testid^="gantt-row-"]')).toHaveCount(12);
   expect(await bars(page).count()).toBeGreaterThan(10);
   // Chamber label shows utilisation and occupied / capacity hours.
-  await expect(page.getByTestId("gantt-row-CH-01")).toContainText(/\d+% *\d+ \/ 168 h/);
+  await expect(page.getByTestId("gantt-row-LGPLC_J1")).toContainText(/\d+% *\d+ \/ 168 h/);
   // The overall dashboard is gone: no tabs, no granularity control, no overview sections.
   await expect(page.getByRole("tab")).toHaveCount(0);
   await expect(page.getByRole("radiogroup", { name: "Granularity" })).toHaveCount(0);
@@ -44,7 +56,7 @@ test("old links to the overall view land on the timeline", async ({ page }) => {
 
 test("clicking a bar shows which test the plan is for", async ({ page }) => {
   await open(page);
-  const bar = page.locator('[data-testid^="gantt-bar-RT-01-"]').first();
+  const bar = bars(page).first();
   const name = (await bar.getAttribute("aria-label"))!.split(",")[0];
   await bar.hover();
   await expect(page.getByRole("tooltip")).toContainText(name);
@@ -61,10 +73,10 @@ test("clicking a bar shows which test the plan is for", async ({ page }) => {
 
 test("clicking a chamber name opens its workload for the range", async ({ page }) => {
   await open(page);
-  await page.getByTestId("gantt-row-CH-10").click();
+  await page.getByTestId("gantt-row-LGPLC_A1").click();
   const drawer = page.getByRole("dialog");
-  await expect(drawer).toContainText("Chamber 10");
-  await expect(drawer).toContainText("Down"); // staged breakdown
+  await expect(drawer).toContainText("Chamber 12");
+  await expect(drawer).toContainText("5 days 15 hrs"); // downtime, as IOsense reports it
   await expect(drawer.getByRole("button", { name: /Open Chamber Detail/ })).toHaveCount(0);
 });
 
@@ -191,16 +203,16 @@ test("chamber filter picks any combination of chambers and persists in the URL",
   await panel.getByRole("checkbox", { name: /Chamber 07/ }).check();
   await expect(rows).toHaveCount(2);
   await expect(page.getByRole("button", { name: /^Chamber 2 chambers/ })).toBeVisible();
-  expect(page.url()).toContain("chamber=CH-04%2CCH-07");
+  expect(page.url()).toContain("chamber=LGPLC_K1%2CLGPLC_E1");
 
   // A plain list of chambers – no grouping headings.
   await panel.getByRole("checkbox", { name: /Chamber 12/ }).check();
   await expect(rows).toHaveCount(3);
-  await expect(panel.getByRole("checkbox")).toHaveCount(20);
+  await expect(panel.getByRole("checkbox")).toHaveCount(12);
   await expect(panel).not.toContainText("Bay");
 
   // Search narrows the list.
-  await panel.getByLabel("Search chambers").fill("Thermal Shock");
+  await panel.getByLabel("Search chambers").fill("Chamber 1");
   await expect(panel.getByRole("checkbox", { name: /Chamber \d+/ })).toHaveCount(2);
   await page.screenshot({ path: `${SHOTS}/06-chamber-multiselect.png` });
   await page.keyboard.press("Escape");
@@ -208,11 +220,11 @@ test("chamber filter picks any combination of chambers and persists in the URL",
   await page.reload();
   await expect(rows).toHaveCount(3);
   await page.getByRole("button", { name: "Reset" }).click();
-  await expect(rows).toHaveCount(20);
+  await expect(rows).toHaveCount(12);
   await expect(page.getByRole("button", { name: /^Chamber All chambers/ })).toBeVisible();
 
   // Links from before multi-select (a single id) still work.
-  await open(page, "chamber=CH-04");
+  await open(page, "chamber=LGPLC_K1");
   await expect(rows).toHaveCount(1);
 });
 
@@ -223,7 +235,7 @@ test("the page scrolls with the browser scrollbar; the date header sticks to the
   // No vertical scrolling inside the timeline: it grows to show every chamber. Weekly also fits the width.
   const inner = await scroller.evaluate((el) => ({ x: el.scrollWidth - el.clientWidth, y: el.scrollHeight - el.clientHeight }));
   expect(inner).toEqual({ x: 0, y: 0 });
-  await expect(page.getByTestId("gantt-row-CH-20")).toBeAttached();
+  await expect(page.getByTestId("gantt-row-LGPLC_C1")).toBeAttached();
   expect(await page.evaluate(() => document.scrollingElement!.scrollHeight > window.innerHeight)).toBe(true);
 
   // Scroll the page: the week header stays pinned to the top of the window.
@@ -235,27 +247,28 @@ test("the page scrolls with the browser scrollbar; the date header sticks to the
   await page.screenshot({ path: `${SHOTS}/07-page-scroll.png` });
 
   // One chamber: the card is just as tall as its single row.
-  await open(page, "range=previousMonth&chamber=CH-06");
+  await open(page, "range=previousMonth&chamber=LGPLC_H1");
   const card = await page.locator("#test-timeline").boundingBox();
-  const row = await page.getByTestId("gantt-row-CH-06").boundingBox();
+  const row = await page.getByTestId("gantt-row-LGPLC_H1").boundingBox();
   expect(card!.y + card!.height - (row!.y + row!.height)).toBeLessThan(40);
   await page.screenshot({ path: `${SHOTS}/08-single-chamber.png` });
 });
 
 test("test-type filter shows only matching test plans", async ({ page }) => {
   await open(page);
-  await page.getByLabel("Test type").selectOption("Damp Heat");
+  await page.getByLabel("Test type").selectOption("Reliability");
   await expect(page.getByText("Showing only")).toBeVisible();
-  const labels = await bars(page).evaluateAll((els) => els.map((e) => e.getAttribute("aria-label") ?? ""));
-  expect(labels.length).toBeGreaterThan(0);
-  for (const l of labels) expect(l).toMatch(/^Damp Heat/);
+  const names = await bars(page).evaluateAll((els) => els.map((e) => (e.getAttribute("aria-label") ?? "").split(", ")[0]));
+  expect(names.length).toBeGreaterThan(0);
+  for (const name of names) expect(MP_NAMES).not.toContain(name);
 });
 
 test("ranges without bookings say so instead of showing an empty grid", async ({ page }) => {
   await open(page, "from=2027-06-01T00:00&to=2027-06-08T00:00");
   await expect(bars(page)).toHaveCount(0);
   await expect(timeline(page)).toContainText("No tests scheduled in this range");
-  await expect(page.getByTestId("gantt-row-CH-01")).toContainText("Not in service");
+  // IOsense answered with no tests, so the chamber was idle: 0 occupied hours, not "No data".
+  await expect(page.getByTestId("gantt-row-LGPLC_J1")).toContainText(/% *0 \/ 168 h/);
 });
 
 /** Reads one entry from a zip (xlsx) via its central directory – enough to verify the export. */
@@ -281,7 +294,7 @@ function readZipEntry(buf: Buffer, name: string): string | null {
 }
 
 test("exports the filtered test plans to Excel", async ({ page }) => {
-  await open(page, "type=Damp+Heat");
+  await open(page, "type=Reliability");
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Export Excel" }).click()]);
   expect(download.suggestedFilename()).toBe("chamber-test-plans_20260928-20261004.xlsx");
   const xlsx = readFileSync((await download.path())!);
@@ -290,9 +303,9 @@ test("exports the filtered test plans to Excel", async ({ page }) => {
   expect(workbook).toContain('name="Test plans"');
   expect(workbook).toContain('name="Chamber summary"');
   const strings = readZipEntry(xlsx, "xl/sharedStrings.xml") ?? "";
-  expect(strings).toContain("Damp Heat");
-  // Filter respected: no other test types in the plan sheet (chamber model names may still mention them).
-  for (const other of ["Thermal Cycling", "Thermal Shock −40", "High Temperature Storage", "Low Temperature Operation"]) expect(strings).not.toContain(other);
+  expect(strings).toContain("Reliability");
+  // Filter respected: no MP tests in the plan sheet (names are XML-escaped there).
+  for (const other of MP_NAMES) expect(strings).not.toContain(other.replace(/&/g, "&amp;"));
 });
 
 test("edge weeks are drawn whole: no cut-off columns or labels", async ({ page }) => {

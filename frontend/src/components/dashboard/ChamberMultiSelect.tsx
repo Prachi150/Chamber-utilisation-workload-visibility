@@ -42,7 +42,7 @@ export function ChamberMultiSelect({ chambers, value, onChange }: Props) {
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return q ? chambers.filter((c) => `${c.name} ${c.model}`.toLowerCase().includes(q)) : chambers;
+    return q ? chambers.filter((c) => `${c.name} ${c.model ?? ""} ${c.id}`.toLowerCase().includes(q)) : chambers;
   }, [chambers, query]);
 
   const openList = () => {
@@ -137,7 +137,7 @@ export function ChamberMultiSelect({ chambers, value, onChange }: Props) {
                 <input type="checkbox" checked={isChecked(c.id)} onChange={() => toggle(c.id)} className="size-3.5 accent-brand-600" />
                 <span className="flex min-w-0 flex-1 items-baseline justify-between gap-2">
                   <span className="text-[13px] font-medium text-ink">{c.name}</span>
-                  <span className="truncate text-[11px] text-ink-3">{c.model}</span>
+                  <span className="truncate text-[11px] text-ink-3">{c.model ?? c.id}</span>
                 </span>
               </label>
             ))}

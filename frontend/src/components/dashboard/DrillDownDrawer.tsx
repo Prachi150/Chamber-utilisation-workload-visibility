@@ -2,11 +2,11 @@
 
 import type { ReactNode } from "react";
 import { ExternalLink } from "lucide-react";
-import type { DowntimeEvent, TestRun } from "@/types/domain";
+import type { DowntimeEvent, MachineTime, TestRun } from "@/types/domain";
 import { chamberWindowDetail, phaseOf, type Engine, type HeatmapRow } from "@/lib/utilisation/aggregate";
 import { displaySpan, HOUR_MS } from "@/lib/utilisation/intervals";
 import type { Bucket, Range } from "@/lib/utilisation/periods";
-import { formatDateTime, formatDuration, formatHours, formatPct, formatWhen } from "@/lib/format";
+import { formatDateTime, formatDaysHours, formatDuration, formatHours, formatPct, formatWhen } from "@/lib/format";
 import { Drawer } from "@/components/ui/Drawer";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { heatBin, StatusChip, Swatch } from "./visuals";
@@ -27,12 +27,14 @@ interface Props {
   engine: Engine;
   period: Range & { label: string };
   heatRows: HeatmapRow[];
+  /** Runtime/downtime the chambers reported for the selected range (IOsense); replaces our own downtime figure. */
+  machineTime?: MachineTime;
   navigation?: DashboardNavigation;
   onClose: () => void;
   onSelect: (s: DrillSelection) => void;
 }
 
-export function DrillDownDrawer({ selection, engine, period, heatRows, navigation, onClose, onSelect }: Props) {
+export function DrillDownDrawer({ selection, engine, period, heatRows, machineTime, navigation, onClose, onSelect }: Props) {
   if (!selection) return null;
   if (selection.kind === "test") {
     const test = engine.dataset.tests.find((t) => t.id === selection.testId);
@@ -68,15 +70,21 @@ export function DrillDownDrawer({ selection, engine, period, heatRows, navigatio
       <div className="space-y-5">
         <Section title="Chamber">
           <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
-            <Field label="Model" value={chamber.model} />
-            <Field label="Volume" value={`${chamber.volumeM3} m³`} />
-            <Field label="Supported tests" value={chamber.supportedTestTypes.join(", ")} wide />
+            <Field label="Device ID" value={chamber.id} />
+            {chamber.model && <Field label="Type" value={chamber.model} />}
+            {chamber.volumeM3 != null && <Field label="Volume" value={`${chamber.volumeM3} m³`} />}
+            {chamber.supportedTestTypes && <Field label="Supported tests" value={chamber.supportedTestTypes.join(", ")} wide />}
             <Field
               label="Right now"
               value={
                 <span className="flex items-center gap-2">
                   <StatusChip status={live.state} />
-                  {live.state === "running" && <span className="truncate">{live.currentTest?.testName}</span>}
+                  {live.state === "running" && (
+                    <span className="truncate">
+                      {live.currentTest?.testName}
+                      {live.runningCount > 1 && <span className="text-ink-3"> +{live.runningCount - 1} more</span>}
+                    </span>
+                  )}
                   {live.state === "down" && <span className="truncate">{live.currentDowntime?.note}</span>}
                 </span>
               }
@@ -93,11 +101,12 @@ export function DrillDownDrawer({ selection, engine, period, heatRows, navigatio
         <Section title={selection.kind === "cell" ? "This time slot" : "This period"}>
           {stats.hasData ? (
             <>
-              <div className="grid grid-cols-4 gap-2">
+              <div className={`grid gap-2 ${machineTime ? "grid-cols-3" : "grid-cols-4"}`}>
                 <Metric label="Utilisation" value={formatPct(stats.utilisation)} />
                 <Metric label="Occupied" value={formatHours(stats.occupiedHours)} />
                 <Metric label="Idle" value={formatHours(stats.idleHours)} />
-                <Metric label="Downtime" value={formatHours(stats.downtimeHours)} />
+                {/* Sources with recorded downtime events (the demo) show them here; IOsense reports totals below instead. */}
+                {!machineTime && <Metric label="Downtime" value={formatHours(stats.downtimeHours)} />}
               </div>
               <div className="mt-2.5 flex h-2.5 overflow-hidden rounded-[3px] bg-idle" aria-hidden>
                 <span className="bg-occupied" style={{ width: `${(stats.occupiedActualHours / stats.inServiceHours) * 100}%` }} />
@@ -106,6 +115,7 @@ export function DrillDownDrawer({ selection, engine, period, heatRows, navigatio
                 <span className="ml-auto bg-downtime" style={{ width: `${(stats.downtimeHours / stats.inServiceHours) * 100}%` }} />
               </div>
               <p className="mt-1.5 text-[11px] text-ink-3">Capacity {formatHours(stats.capacityHours)} in service during this window.</p>
+              {machineTime && selection.kind === "chamber" && <ChamberRunDown figures={machineTime.byChamber[chamber.id] ?? null} note={machineTime.note} />}
             </>
           ) : (
             <EmptyState compact title="No utilisation data" description="The chamber was not in service, or this window is outside data coverage." />
@@ -212,7 +222,10 @@ function TestSummary({ test, now, onOpenChamber }: { test: TestRun; now: number;
           <Field label="Part name" value={test.partName} />
           <Field label="Part number" value={test.partNumber} />
           <Field label="Supplier" value={test.supplier} />
-          <Field label="Quantity" value={`${test.quantity} pcs`} />
+          <Field label="Quantity tested" value={`${test.quantity} pcs`} />
+          {test.quantityDestroyed != null && <Field label="Quantity rejected" value={`${test.quantityDestroyed} pcs`} />}
+          {test.inspector && <Field label="Inspector" value={test.inspector} />}
+          {test.planId && <Field label="Reliability plan" value={test.planId} />}
         </dl>
       </Section>
       <Section title="Schedule">
@@ -290,6 +303,19 @@ function Metric({ label, value }: { label: string; value: string }) {
     <div className="rounded border border-line bg-surface-2 px-2.5 py-1.5">
       <div className="text-[10.5px] text-ink-3">{label}</div>
       <div className="tabular text-[15px] font-semibold text-ink">{value}</div>
+    </div>
+  );
+}
+
+/** Runtime and downtime as the chamber's own IOsense page shows them, for the same date range. */
+function ChamberRunDown({ figures, note }: { figures: { runHours: number; downHours: number } | null; note?: string }) {
+  return (
+    <div className="mt-3 rounded border border-line p-2.5">
+      <div className="grid grid-cols-2 gap-2">
+        <Metric label="Runtime" value={formatDaysHours(figures?.runHours)} />
+        <Metric label="Downtime" value={formatDaysHours(figures?.downHours)} />
+      </div>
+      <p className="mt-1.5 text-[11px] text-ink-3">{figures ? "Reported by the chamber in IOsense for this date range." : (note ?? "Not available for this date range.")}</p>
     </div>
   );
 }

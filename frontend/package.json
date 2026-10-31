@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "next dev -p 8424",
     "build": "next build",
-    "start": "next start -p 8424",
+    "start": "node scripts/serve-static.mjs out",
+    "package:lg": "npm run build && node scripts/package-lg.mjs",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",

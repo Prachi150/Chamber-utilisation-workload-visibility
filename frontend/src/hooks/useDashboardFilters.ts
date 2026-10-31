@@ -52,7 +52,7 @@ function parse(search: string, now: number): DashboardFilterState {
     granularity: bestGranularity(selectionRange(range, now), preferred) ?? base.granularity,
     range,
     // Comma-separated ids; a single id (older links) parses the same way.
-    chamberIds: (p.get("chamber") ?? "").split(",").map((v) => v.trim()).filter((v) => /^CH-\d+$/.test(v)),
+    chamberIds: (p.get("chamber") ?? "").split(",").map((v) => v.trim()).filter((v) => /^[\w.-]{1,64}$/.test(v)),
     testType: (p.get("type") as TestType) || "all",
     productCategory: (p.get("category") as ProductCategory) || "all",
     testStatus: status && STATUSES.includes(status) ? status : "all",

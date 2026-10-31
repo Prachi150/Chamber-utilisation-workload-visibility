@@ -2,12 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CalendarRange } from "lucide-react";
-import type { DowntimeEvent, TestRun } from "@/types/domain";
+import type { DowntimeEvent, MachineTime, TestRun } from "@/types/domain";
 import type { ChamberRow } from "@/lib/utilisation/aggregate";
 import { displaySpan, HOUR_MS } from "@/lib/utilisation/intervals";
 import type { Range } from "@/lib/utilisation/periods";
 import { alignToColumns, buildAxis, packLanes, type TimeScale } from "@/lib/timeline/scale";
-import { formatDateTime, formatDuration, formatHours, formatPct } from "@/lib/format";
+import { formatDateTime, formatDaysHours, formatDuration, formatHours, formatPct } from "@/lib/format";
 import { Card } from "@/components/ui/Card";
 import { SegmentedControl } from "@/components/ui/Controls";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -24,13 +24,17 @@ interface Props {
   onSelectChamber: (chamberId: string) => void;
   /** Tests and downtime for a chamber over any window – the timeline draws whole columns, slightly wider than the range. */
   itemsForWindow: (chamberId: string, w: Range) => { tests: TestRun[]; downtime: DowntimeEvent[] };
+  /** Runtime/downtime each chamber reported for the selected range (IOsense); absent for sources without it. */
+  machineTime?: MachineTime;
   busy?: boolean;
 }
 
-const LABEL_W = 212;
+const LABEL_W = 236;
 const LANE_H = 38;
 const BAR_H = 30;
 const ROW_PAD = 8;
+/** Chamber labels need this much height once they carry the runtime/downtime line. */
+const LABEL_MIN_H = 82;
 
 /** Bar palette per status – light fills with dark text, like the plant's existing UI. */
 const BAR: Record<TestRun["status"] | "downtime", { bar: string; accent: string; text: string; label: string }> = {
@@ -50,7 +54,7 @@ const SCALE_OPTIONS: { value: TimeScale; label: string }[] = [
   { value: "month", label: "Monthly" },
 ];
 
-export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectTest, onSelectChamber, itemsForWindow, busy }: Props) {
+export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectTest, onSelectChamber, itemsForWindow, machineTime, busy }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const head = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLDivElement>(null);
@@ -107,12 +111,15 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
         ];
         const lanes = packLanes(items, msPerPx, 6, 2);
         const laneCount = Math.max(1, ...lanes.map((l) => l.lane + 1));
-        return { chamber, stats, lanes, height: laneCount * LANE_H + ROW_PAD * 2 };
+        const height = Math.max(laneCount * LANE_H + ROW_PAD * 2, machineTime ? LABEL_MIN_H : 0);
+        return { chamber, stats, lanes, height };
       }),
-    [rows, msPerPx, itemsForWindow, view],
+    [rows, msPerPx, itemsForWindow, view, machineTime],
   );
 
   const anyBars = laidOut.some((r) => r.lanes.length > 0);
+  // Downtime is only in the legend when there are downtime bars to explain (IOsense reports totals, not slots).
+  const anyDowntime = laidOut.some((r) => r.lanes.some((l) => l.item.kind === "downtime"));
 
   return (
     <Card
@@ -123,7 +130,7 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
       actions={
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            {(["planned", "running", "completed", "downtime"] as const).map((k) => (
+            {(["planned", "running", "completed", ...(anyDowntime ? (["downtime"] as const) : [])] as const).map((k) => (
               <span key={k} className="inline-flex items-center gap-1.5 text-[11px] text-ink-2">
                 <span aria-hidden className={`relative inline-block h-3 w-5 overflow-hidden rounded-[3px] ring-1 ring-inset ${BAR[k].bar}`}>
                   <span className={`absolute inset-y-0 left-0 w-[3px] ${BAR[k].accent}`} />
@@ -190,7 +197,7 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
                   onClick={() => onSelectChamber(chamber.id)}
                   className="group flex w-full flex-col justify-center gap-1.5 border-b border-line bg-surface px-4 py-2 text-left outline-none hover:bg-brand-50 focus-visible:bg-brand-50"
                   style={{ height }}
-                  title={`${chamber.name} · ${chamber.model} · occupied / in-service hours in this range`}
+                  title={`${chamber.name} (${chamber.id}) · occupied / in-service hours in this range`}
                 >
                   <span className="flex items-baseline justify-between gap-2">
                     <span className="text-[13px] font-semibold text-ink group-hover:text-brand-700">{chamber.name}</span>
@@ -206,8 +213,9 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
                       </span>
                     </span>
                   ) : (
-                    <span className="text-[11px] text-ink-3">Not in service</span>
+                    <span className="text-[11px] text-ink-3">{range.end <= chamber.inServiceFrom ? "Not in service yet" : "No data for this range"}</span>
                   )}
+                  {machineTime && <MachineTimeLine figures={machineTime.byChamber[chamber.id] ?? null} />}
                 </button>
               ))}
             </div>
@@ -337,5 +345,22 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
       )}
       {tip.node}
     </Card>
+  );
+}
+
+/** "Runtime 6d 15h · Downtime 5d 15h" – what the chamber itself reported for the selected range. */
+function MachineTimeLine({ figures }: { figures: { runHours: number; downHours: number } | null }) {
+  return (
+    <span
+      className="flex justify-between gap-2 whitespace-nowrap text-[11px] text-ink-3"
+      title={figures ? "Reported by the chamber in IOsense for the selected date range" : "Not available for this date range"}
+    >
+      <span>
+        Runtime <b className="tabular font-semibold text-ink-2">{figures ? formatDaysHours(figures.runHours, true) : "—"}</b>
+      </span>
+      <span>
+        Downtime <b className="tabular font-semibold text-ink-2">{figures ? formatDaysHours(figures.downHours, true) : "—"}</b>
+      </span>
+    </span>
   );
 }

@@ -1,0 +1,68 @@
+import { expect, type Page, type Route } from "@playwright/test";
+import { runDownTime, testLogsPage } from "./fixtures/testLogs";
+
+/**
+ * Stand-in for LG's IOsense API, which cannot be reached from here. It follows the contract
+ * recorded from the real one: SSO exchange, paged LGEC/testLogs, LGEC/runTimeDownTime, open
+ * CORS, and the "Invalid Authorization Bearer" reply (HTTP 200) for an expired session.
+ * It answers with the made-up rows in fixtures/testLogs.ts.
+ */
+export const API = "http://10.102.120.46:3002";
+export const SESSION = "eyJ.fake.session";
+/** The SSO token the stand-in accepts. */
+export const GOOD_SSO = "good-sso";
+
+const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "GET, PUT, POST, DELETE" };
+
+export interface ReplayCall {
+  path: string;
+  body: unknown;
+  auth: string | null;
+}
+
+export async function replayIOsense(page: Page, opts: { fail?: string[] } = {}) {
+  const calls: ReplayCall[] = [];
+  let expired = false;
+  await page.route(`${API}/**`, async (route: Route) => {
+    const req = route.request();
+    if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+    const path = new URL(req.url()).pathname;
+    const reply = (json: unknown, status = 200) =>
+      route.fulfill({ status, headers: { ...cors, "Content-Type": "application/json" }, body: JSON.stringify(json) });
+
+    const sso = path.match(/^\/api\/retrieve-sso-token\/(.+)$/);
+    if (sso) {
+      calls.push({ path, body: null, auth: null });
+      if (req.headers()["organisation"] !== "http://10.102.120.46") return reply({ success: false, errors: ["organisation header missing"] });
+      return sso[1] === GOOD_SSO ? reply({ success: true, token: `Bearer ${SESSION}`, organisation: "x", userId: "u" }) : reply({ success: false, errors: ["Invalid SSO token"] });
+    }
+
+    const logs = path.match(/^\/api\/account\/LGEC\/testLogs\/(\d+)\/(\d+)$/);
+    const runDown = path === "/api/account/LGEC/runTimeDownTime";
+    if ((logs || runDown) && req.method() === "PUT") {
+      const body = req.postDataJSON() as { devID: string; startTime: string; endTime: string };
+      const auth = req.headers()["authorization"] ?? null;
+      calls.push({ path, body, auth });
+      if (auth !== `Bearer ${SESSION}` || expired) return reply({ success: false, errors: ["Invalid Authorization Bearer! please login again"] });
+      if (opts.fail?.includes(body.devID)) return reply({ success: false, errors: ["Internal server error"] }, 500);
+      return reply({ success: true, data: logs ? testLogsPage(body, Number(logs[1]), Number(logs[2])) : runDownTime(body.devID) });
+    }
+    return route.fulfill({ status: 404, headers: cors, body: "{}" });
+  });
+  return {
+    calls,
+    /** From now on every call is rejected as an expired session. */
+    expire: () => {
+      expired = true;
+    },
+  };
+}
+
+/**
+ * Opens the dashboard signed in through a `#sso=` link (call replayIOsense first).
+ * `query` is the URL query, e.g. "now=2026-10-01T10:00&range=today".
+ */
+export async function openSignedIn(page: Page, query: string) {
+  await page.goto(`/?${query}#sso=${GOOD_SSO}`);
+  await expect(page.locator("#test-timeline")).toBeVisible();
+}

@@ -1,0 +1,62 @@
+import { AuthRequiredError } from "../errors";
+import { getToken, iosenseError } from "./auth";
+import { ENDPOINTS, IOSENSE } from "./config";
+import type { RawTestLog } from "./adapter";
+import type { MachineTimeFigures } from "@/types/domain";
+
+/** One authenticated PUT. Every failure becomes an Error; a rejected session becomes AuthRequiredError. */
+async function put<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
+  const token = getToken();
+  if (!token) throw new AuthRequiredError("Sign in with your IOsense SSO token to load live data.");
+  let res: Response;
+  try {
+    res = await fetch(`${IOSENSE.apiUrl}${path}`, {
+      method: "PUT",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+        organisation: IOSENSE.organisation,
+        "ngsw-bypass": "true",
+      },
+      body: JSON.stringify(body),
+      signal,
+    });
+  } catch (e) {
+    if (e instanceof DOMException && e.name === "AbortError") throw e;
+    throw new Error(`Could not reach IOsense at ${IOSENSE.apiUrl}. It is only reachable inside the LG network.`);
+  }
+  const json = (await res.json().catch(() => null)) as { success?: boolean; data?: T } | null;
+  const error = iosenseError(json, `IOsense ${path} returned HTTP ${res.status}`);
+  // An expired session can come back as HTTP 200 with {"success":false,"errors":["Invalid Authorization Bearer! …"]}.
+  if (res.status === 401 || res.status === 403 || /authori[sz]ation|authentication|log+ing-?in/i.test(error)) {
+    throw new AuthRequiredError(`Your IOsense session has expired or was rejected (${error}). Sign in again.`);
+  }
+  if (!res.ok || !json || json.success === false || json.data === undefined) throw new Error(error);
+  return json.data;
+}
+
+/** Every test log of one chamber overlapping [from, to). Page 1 gives the total; the rest follow 4 at a time. */
+export async function fetchTestLogs(devID: string, from: number, to: number, signal?: AbortSignal): Promise<RawTestLog[]> {
+  const limit = IOSENSE.pageSize;
+  const body = { startTime: new Date(from).toISOString(), endTime: new Date(to).toISOString(), devID, search: {} };
+  const page = (n: number) => put<{ totalCount: number; data: RawTestLog[] }>(ENDPOINTS.testLogs(n, limit), body, signal);
+  const first = await page(1);
+  const pages = Math.ceil((first.totalCount ?? 0) / limit);
+  const rows = [...(first.data ?? [])];
+  for (let p = 2; p <= pages; p += 4) {
+    const batch = await Promise.all(Array.from({ length: Math.min(4, pages - p + 1) }, (_, i) => page(p + i)));
+    for (const b of batch) rows.push(...(b.data ?? []));
+  }
+  return rows;
+}
+
+/** Runtime and downtime one chamber reported for exactly [from, to) – the figures on its IOsense page. */
+export async function fetchRunDownTime(devID: string, from: number, to: number, signal?: AbortSignal): Promise<MachineTimeFigures> {
+  const body = { startTime: new Date(from).toISOString(), endTime: new Date(to - 1).toISOString(), devID, search: {} };
+  const d = await put<{ runTime?: unknown; downTime?: unknown }>(ENDPOINTS.runTimeDownTime, body, signal);
+  const run = Number(d.runTime);
+  const down = Number(d.downTime);
+  if (!Number.isFinite(run) || !Number.isFinite(down)) throw new Error("IOsense returned no runtime/downtime figures.");
+  return { runHours: run / 3600, downHours: down / 3600 };
+}

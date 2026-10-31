@@ -9,7 +9,7 @@ import type {
   WorkloadDataset,
 } from "@/types/domain";
 import { ACTIVE_DEFINITION, type UtilisationDefinition } from "./definition";
-import { displaySpan, downtimeSegments, HOUR_MS, occupancySegments, overlapHours, type Segment } from "./intervals";
+import { displaySpan, downtimeSegments, HOUR_MS, occupancySegments, overlapHours, unionHours, type Segment } from "./intervals";
 import type { Bucket, Period, Range } from "./periods";
 
 /* ------------------------------------------------------------------ */
@@ -85,7 +85,7 @@ export function createEngine(
   }
   const chambersInScope = [...byId.values()]
     .filter((c) => filters.chamberIds.length === 0 || filters.chamberIds.includes(c.chamber.id))
-    .sort((a, b) => a.chamber.name.localeCompare(b.chamber.name));
+    .sort((a, b) => a.chamber.name.localeCompare(b.chamber.name, undefined, { numeric: true }));
   return { now, definition, filters, dataset, chambersInScope, byId };
 }
 
@@ -93,7 +93,9 @@ const emptyReasons = (): Record<DowntimeReason, number> => ({ maintenance: 0, ca
 
 /** Clamp a window to what the chamber and data source can speak for. */
 function effectiveWindow(engine: Engine, chamber: Chamber, w: Range): Range | null {
-  const { historyFrom, planningHorizon } = engine.dataset.coverage;
+  const own = engine.dataset.coverage.byChamber?.[chamber.id];
+  if (own === null) return null; // no data for this chamber at all
+  const { historyFrom, planningHorizon } = own ?? engine.dataset.coverage;
   const start = Math.max(w.start, chamber.inServiceFrom, historyFrom);
   const end = Math.min(w.end, chamber.inServiceTo ?? Infinity, planningHorizon);
   return end > start ? { start, end } : null;
@@ -119,21 +121,28 @@ export function chamberStats(engine: Engine, idx: ChamberIndex, w: Range, collec
   if (!eff) return stats;
   stats.inServiceHours = (eff.end - eff.start) / HOUR_MS;
 
+  // A chamber can hold several tests at once, so occupancy is the union of their
+  // time, never the sum. Actual (before now) and planned (after now) never overlap.
+  const matchedActual: Range[] = [];
+  const matchedPlanned: Range[] = [];
+  const anyTest: Range[] = [];
   for (const { test, matches, segments } of idx.tests) {
-    let hours = 0;
+    let touches = false;
     for (const seg of segments) {
-      const h = overlapHours(seg, eff.start, eff.end);
-      if (!h) continue;
-      hours += h;
-      if (matches) {
-        if (seg.kind === "actual") stats.occupiedActualHours += h;
-        else stats.occupiedPlannedHours += h;
-      }
+      const start = Math.max(seg.start, eff.start);
+      const end = Math.min(seg.end, eff.end);
+      if (end <= start) continue;
+      touches = true;
+      anyTest.push({ start, end });
+      if (matches) (seg.kind === "actual" ? matchedActual : matchedPlanned).push({ start, end });
     }
-    if (matches) stats.occupiedHours += hours;
-    else stats.otherOccupiedHours += hours;
-    if (collect && matches && hours > 0) stats.tests.push(test);
+    if (collect && matches && touches) stats.tests.push(test);
   }
+  stats.occupiedActualHours = unionHours(matchedActual);
+  stats.occupiedPlannedHours = unionHours(matchedPlanned);
+  stats.occupiedHours = stats.occupiedActualHours + stats.occupiedPlannedHours;
+  // Time used only by tests outside the active filters.
+  stats.otherOccupiedHours = Math.max(0, unionHours(anyTest) - stats.occupiedHours);
   for (const { event, segments } of idx.downtime) {
     let hours = 0;
     for (const seg of segments) hours += overlapHours(seg, eff.start, eff.end);
@@ -206,6 +215,8 @@ export type ChamberLiveState = "running" | "down" | "idle";
 export interface ChamberNow {
   state: ChamberLiveState;
   currentTest?: TestRun;
+  /** Tests running right now (a chamber can hold several). */
+  runningCount: number;
   currentDowntime?: DowntimeEvent;
   /** When the current occupancy is expected to end. */
   busyUntil?: number;
@@ -219,7 +230,9 @@ export interface ChamberNow {
 
 export function chamberNow(engine: Engine, idx: ChamberIndex): ChamberNow {
   const { now } = engine;
-  const running = idx.tests.find(({ test }) => test.status === "running")?.test;
+  // Several tests can run side by side; the chamber is busy until the last one ends.
+  const runningTests = idx.tests.map((t) => t.test).filter((t) => t.status === "running");
+  const running = runningTests.sort((a, b) => displaySpan(b).end - displaySpan(a).end)[0];
   const down = idx.downtime.find(({ event }) => event.start <= now && event.end > now)?.event;
   const busyUntil = running ? displaySpan(running).end : down?.end;
   const after = busyUntil ?? now;
@@ -242,6 +255,7 @@ export function chamberNow(engine: Engine, idx: ChamberIndex): ChamberNow {
   return {
     state: running ? "running" : down ? "down" : "idle",
     currentTest: running,
+    runningCount: runningTests.length,
     currentDowntime: down,
     busyUntil,
     nextTest,
@@ -449,7 +463,7 @@ function buildAvailability(engine: Engine): AvailabilityRow[] {
   const { testType } = engine.filters;
   return engine.chambersInScope
     .filter((idx) => (idx.chamber.inServiceTo ?? Infinity) > engine.now && idx.chamber.inServiceFrom <= engine.now)
-    .filter((idx) => testType === "all" || idx.chamber.supportedTestTypes.includes(testType))
+    .filter((idx) => testType === "all" || !idx.chamber.supportedTestTypes || idx.chamber.supportedTestTypes.includes(testType))
     .map((idx) => {
       const now = chamberNow(engine, idx);
       const freeFrom = now.busyUntil ?? engine.now;

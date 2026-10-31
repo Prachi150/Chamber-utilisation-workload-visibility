@@ -1,5 +1,6 @@
 import { format } from "date-fns";
 import type { ChamberRow, WorkloadFilters } from "@/lib/utilisation/aggregate";
+import type { MachineTime } from "@/types/domain";
 import type { UtilisationDefinition } from "@/lib/utilisation/definition";
 import { displaySpan, HOUR_MS } from "@/lib/utilisation/intervals";
 import type { Period } from "@/lib/utilisation/periods";
@@ -22,8 +23,10 @@ export async function exportWorkloadWorkbook(opts: {
   filters: WorkloadFilters;
   definition: UtilisationDefinition;
   now: number;
+  /** Runtime/downtime each chamber reported for the range (IOsense). */
+  machineTime?: MachineTime;
 }) {
-  const { rows, period, filters, definition, now } = opts;
+  const { rows, period, filters, definition, now, machineTime } = opts;
   const { default: writeXlsxFile } = await import("write-excel-file/browser");
 
   const tests = rows
@@ -40,13 +43,16 @@ export async function exportWorkloadWorkbook(opts: {
       "Part name",
       "Part number",
       "Supplier",
-      "Quantity",
+      "Quantity tested",
+      "Quantity rejected",
       "Status",
       "Planned start",
       "Planned end",
       "Actual start",
       "Actual / expected end",
       "Duration (h)",
+      "Inspector",
+      "Reliability plan",
     ].map(head),
     ...tests.map(({ chamber, t, span }) => [
       chamber.name,
@@ -58,12 +64,15 @@ export async function exportWorkloadWorkbook(opts: {
       t.partNumber,
       t.supplier,
       { value: t.quantity, type: Number },
+      t.quantityDestroyed == null ? "" : { value: t.quantityDestroyed, type: Number },
       STATUS_LABEL[t.status],
       date(t.plannedStart),
       date(t.plannedEnd),
       date(t.actualStart),
       date(span.end),
       num((span.end - span.start) / HOUR_MS),
+      t.inspector ?? "",
+      t.planId ?? "",
     ]),
   ];
 
@@ -79,18 +88,24 @@ export async function exportWorkloadWorkbook(opts: {
     [head("Generated"), format(now, "dd MMM yyyy, HH:mm")],
     [head("Filters"), activeFilters.length ? activeFilters.join(" · ") : "None"],
     [head("Utilisation"), definition.formula],
+    ...(machineTime ? [[head("Runtime / downtime"), "As reported by each chamber in IOsense for this date range"]] : []),
     [],
-    ["Chamber", "Model", "Tests", "Utilisation %", "Occupied (h)", "Available (h)", "Downtime (h)", "Capacity (h)"].map(head),
-    ...rows.map(({ chamber, stats }) => [
-      chamber.name,
-      chamber.model,
-      { value: stats.tests.length, type: Number },
-      stats.utilisation == null ? "N/A" : num(stats.utilisation),
-      stats.hasData ? num(stats.occupiedHours) : "N/A",
-      stats.hasData ? num(stats.idleHours) : "N/A",
-      stats.hasData ? num(stats.downtimeHours) : "N/A",
-      stats.hasData ? num(stats.capacityHours) : "N/A",
-    ]),
+    ["Chamber", "Device ID", "Tests", "Utilisation %", "Occupied (h)", "Available (h)", "Runtime (h)", "Downtime (h)", "Capacity (h)"].map(head),
+    ...rows.map(({ chamber, stats }) => {
+      // IOsense reports run/stop totals per chamber; the demo plant has its own downtime events.
+      const run = machineTime?.byChamber[chamber.id];
+      return [
+        chamber.name,
+        chamber.id,
+        { value: stats.tests.length, type: Number },
+        stats.utilisation == null ? "N/A" : num(stats.utilisation),
+        stats.hasData ? num(stats.occupiedHours) : "N/A",
+        stats.hasData ? num(stats.idleHours) : "N/A",
+        run ? num(run.runHours) : "N/A",
+        machineTime ? (run ? num(run.downHours) : "N/A") : stats.hasData ? num(stats.downtimeHours) : "N/A",
+        stats.hasData ? num(stats.capacityHours) : "N/A",
+      ];
+    }),
   ];
 
   const fileName = `chamber-test-plans_${format(period.start, "yyyyMMdd")}-${format(period.end - 1, "yyyyMMdd")}.xlsx`;
@@ -100,12 +115,12 @@ export async function exportWorkloadWorkbook(opts: {
         sheet: "Test plans",
         data: planSheet,
         stickyRowsCount: 1,
-        columns: [12, 14, 40, 18, 18, 24, 16, 22, 9, 12, 18, 18, 18, 20, 12].map((width) => ({ width })),
+        columns: [12, 14, 40, 18, 18, 24, 16, 22, 9, 9, 12, 18, 18, 18, 20, 12, 26, 30].map((width) => ({ width })),
       },
       {
         sheet: "Chamber summary",
         data: summarySheet,
-        columns: [14, 26, 8, 14, 14, 14, 14, 14].map((width) => ({ width })),
+        columns: [16, 16, 8, 14, 14, 14, 13, 14, 14].map((width) => ({ width })),
       },
     ],
     { fontFamily: "Calibri", fontSize: 11 },

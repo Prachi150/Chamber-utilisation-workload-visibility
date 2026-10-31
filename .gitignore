@@ -101,3 +101,6 @@
     # Temporary folders
     tmp/
     temp/
+# Raw IOsense dumps: cURL text carries a live bearer token; CSVs are customer data. Never commit.
+/*.txt
+/*.csv

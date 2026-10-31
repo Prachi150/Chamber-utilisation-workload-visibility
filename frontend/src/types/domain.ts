@@ -1,28 +1,18 @@
 /**
  * Domain model for chamber capacity & workload.
  *
- * These types are the contract between any data source (mock today, the
- * on-prem application APIs later) and the dashboard. Timestamps are epoch
+ * These types are the contract between the data source (LG's IOsense) and
+ * the dashboard. Timestamps are epoch
  * milliseconds so they are cheap to compare and serialise.
  */
 
 export type EpochMs = number;
 
-export type TestType =
-  | "High Temperature"
-  | "Low Temperature"
-  | "Damp Heat"
-  | "Humidity Cycling"
-  | "Thermal Cycling"
-  | "Thermal Shock";
+/** Free text from the source system, e.g. LG's "MP" / "Reliability". */
+export type TestType = string;
 
-export type ProductCategory =
-  | "Refrigerator"
-  | "Washing Machine"
-  | "Air Conditioner"
-  | "Monitor / TV"
-  | "Microwave Oven"
-  | "Water Purifier";
+/** Free text from the source system, e.g. "AC - Air Conditioner". */
+export type ProductCategory = string;
 
 /** Lifecycle status of a reliability test, derived relative to "now". */
 export type TestStatus = "running" | "planned" | "completed";
@@ -33,11 +23,11 @@ export interface Chamber {
   id: string;
   /** Display name, e.g. "Chamber 04". */
   name: string;
-  /** Equipment class, e.g. "Walk-in Temp/Humidity". */
-  model: string;
-  volumeM3: number;
-  /** Test types the chamber is technically able to run. */
-  supportedTestTypes: TestType[];
+  /** Equipment class, e.g. "Environmental Chamber Test Machine". */
+  model?: string;
+  volumeM3?: number;
+  /** Test types the chamber can run; absent when the source does not say. */
+  supportedTestTypes?: TestType[];
   /** Chamber counts toward capacity only while in service. */
   inServiceFrom: EpochMs;
   inServiceTo?: EpochMs;
@@ -53,6 +43,10 @@ export interface TestRun {
   partNumber: string;
   supplier: string;
   quantity: number;
+  quantityDestroyed?: number;
+  inspector?: string;
+  /** Reliability plan the test belongs to, when there is one. */
+  planId?: string;
   plannedStart: EpochMs;
   plannedEnd: EpochMs;
   /** Present once the test has physically started. */
@@ -84,15 +78,40 @@ export interface DataCoverage {
   historyFrom: EpochMs;
   /** Latest timestamp the planning system has bookings for. */
   planningHorizon: EpochMs;
+  /**
+   * Per-chamber coverage, when it differs between chambers (e.g. a chamber that failed to
+   * load). null = no data at all for that chamber, which then
+   * shows "No data" instead of 0%. Chambers not listed use the window above.
+   */
+  byChamber?: Record<string, { historyFrom: EpochMs; planningHorizon: EpochMs } | null>;
 }
 
 export interface WorkloadDataset {
-  /** Server time the snapshot represents. */
+  /** The time the data was read as of ("now" for test statuses). */
   asOf: EpochMs;
   chambers: Chamber[];
   tests: TestRun[];
   downtime: DowntimeEvent[];
   coverage: DataCoverage;
+  /** Gaps the user should know about (missing pages, failed chambers). */
+  notices?: string[];
+  /** Run/stop time reported by each chamber for the selected range, when the source has it. */
+  machineTime?: MachineTime;
+}
+
+/** Hours a chamber reported running and stopped in one window (LG: LGEC/runTimeDownTime). */
+export interface MachineTimeFigures {
+  runHours: number;
+  downHours: number;
+}
+
+export interface MachineTime {
+  /** The exact window the figures cover: the selected date range. */
+  window: { from: EpochMs; to: EpochMs };
+  /** Per chamber id; null when the source has no figure for this window. */
+  byChamber: Record<string, MachineTimeFigures | null>;
+  /** Why figures are missing, in plain language. */
+  note?: string;
 }
 
 export interface WorkloadQuery {

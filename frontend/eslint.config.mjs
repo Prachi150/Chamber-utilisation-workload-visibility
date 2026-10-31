@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // LG deployment package (npm run package:lg): a copy of out/.
+    "release/**",
   ]),
 ]);
 
