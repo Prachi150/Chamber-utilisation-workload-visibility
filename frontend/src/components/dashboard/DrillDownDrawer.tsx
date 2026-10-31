@@ -120,7 +120,7 @@ export function DrillDownDrawer({ selection, engine, period, heatRows, machineTi
                         <span>
                           {formatDateTime(reading.at, engine.now)}
                           {engine.now - reading.at > STALE_READING_MS && (
-                            <span className="ml-1.5 rounded bg-[#fdf0e8] px-1 text-[11px] font-medium text-[#a4471a]">{formatAge(reading.at, engine.now)} old</span>
+                            <span className="ml-1.5 text-[11px] font-medium text-[#a4471a]">· not live, {formatAge(reading.at, engine.now)} ago</span>
                           )}
                         </span>
                       }

@@ -192,9 +192,17 @@ test("each chamber shows its latest temperature and humidity, actual / set, and 
   const readingsOf = (id: string) => page.getByTestId(`gantt-row-${id}`).getByTestId("chamber-readings");
   // Chamber 01: as on LG's Overview card, read a minute ago.
   await expect(readingsOf("LGPLC_J1")).toHaveText("85.0/85.0 °C85.0/85.0 %");
-  // Chamber 12 stopped reporting on 28 Oct: its values carry their age.
-  await expect(readingsOf("LGPLC_A1")).toContainText("60.0/60.0 °C");
-  await expect(readingsOf("LGPLC_A1")).toContainText("2 d old");
+  await expect(page.getByTestId("gantt-row-LGPLC_J1").getByTestId("chamber-readings-age")).toHaveCount(0);
+  // Chamber 12 stopped reporting on 28 Oct: its values say so, in words.
+  await expect(readingsOf("LGPLC_A1")).toHaveText("60.0/60.0 °C0.0/90.0 %");
+  await expect(page.getByTestId("gantt-row-LGPLC_A1").getByTestId("chamber-readings-age")).toHaveText("Not live: last reading 2 days ago");
+  await expect(page.getByTestId("gantt-row-LGPLC_G1").getByTestId("chamber-readings-age")).toHaveText("Not live: last reading 7 days ago");
+  // Nothing in the chamber column is cut off, even "-25.0/-25.0 °C  100.0/0.0 %".
+  const cut = await page.locator('[data-testid="chamber-readings"], [data-testid="chamber-readings-age"]').evaluateAll((els) =>
+    els.filter((e) => e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > e.closest("button")!.getBoundingClientRect().right - 8).map((e) => e.textContent),
+  );
+  expect(cut).toEqual([]);
+  await page.getByTestId("gantt-row-LGPLC_G1").locator("..").screenshot({ path: `${SHOTS}/30-old-readings.png` });
   // Chamber 11 has no readings at all.
   await expect(readingsOf("LGPLC_L1")).toHaveText("—/— °C—/— %");
 
@@ -204,6 +212,7 @@ test("each chamber shows its latest temperature and humidity, actual / set, and 
   await expect(now).toContainText("Temperature · actual / set85.0 °C / 85.0 °C");
   await expect(now).toContainText("Humidity · actual / set85.0 % / 85.0 %");
   await expect(now).toContainText("Readings taken31 Oct, 06:44");
+  await expect(now).not.toContainText("not live");
   await page.screenshot({ path: `${SHOTS}/29-right-now.png` });
 });
 

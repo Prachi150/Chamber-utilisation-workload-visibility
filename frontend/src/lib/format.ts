@@ -61,13 +61,14 @@ export function formatDaysHours(hours: number | null | undefined, compact = fals
 }
 
 /** "in 2d 4h" / "2d 4h ago". */
-/** How old a reading is, briefly: "4 min", "3 h", "2 d", "9 mo". */
+/** How long ago, in words: "20 minutes", "3 hours", "8 days", "9 months". */
 export function formatAge(ms: number, now: number): string {
   const min = Math.max(0, (now - ms) / 60_000);
-  if (min < 60) return `${Math.floor(min)} min`;
-  if (min < 48 * 60) return `${Math.floor(min / 60)} h`;
-  if (min < 60 * 24 * 60) return `${Math.floor(min / (24 * 60))} d`;
-  return `${Math.floor(min / (30 * 24 * 60))} mo`;
+  const say = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"}`;
+  if (min < 60) return say(Math.floor(min), "minute");
+  if (min < 48 * 60) return say(Math.floor(min / 60), "hour");
+  if (min < 60 * 24 * 60) return say(Math.floor(min / (24 * 60)), "day");
+  return say(Math.floor(min / (30 * 24 * 60)), "month");
 }
 
 /** A climate value as LG's Overview shows it: one decimal ("85.0"). */

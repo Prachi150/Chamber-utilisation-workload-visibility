@@ -165,6 +165,8 @@ const READINGS: Record<string, { set: [number, number]; actual: [number, number]
   LGPLC_J1: { set: [85, 85], actual: [85, 85], time: READINGS_AT },
   LGPLC_A1: { set: [60, 90], actual: [60, 0], time: "2026-10-28T03:26:39.984Z" },
   LGPLC_L1: null,
+  // The widest values seen on LG's cards, 8 days old.
+  LGPLC_G1: { set: [-25, 0], actual: [-25, 100], time: "2026-10-23T04:13:00.000Z" },
 };
 export function latestReadings(body: { devID: string; sensors: string[] }) {
   const r = body.devID in READINGS ? READINGS[body.devID] : { set: [40, 60] as [number, number], actual: [39.8, 59.5] as [number, number], time: READINGS_AT };

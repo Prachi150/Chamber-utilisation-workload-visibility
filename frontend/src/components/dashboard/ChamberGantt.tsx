@@ -40,8 +40,9 @@ const LABEL_MIN_H = 82;
 /** Rows show at most this many lanes of overlapping tests until expanded, so long ranges stay compact. */
 const MAX_LANES = 4;
 const TOGGLE_H = 26;
-/** The temperature/humidity line under the runtime line. */
+/** The temperature/humidity line under the runtime line, and the "Not live" line under it when readings are old. */
 const READINGS_H = 18;
+const STALE_H = 16;
 
 /** Bar palette per status – light fills with dark text, like the plant's existing UI. */
 const BAR: Record<TestRun["status"] | "downtime", { bar: string; accent: string; text: string; label: string }> = {
@@ -135,11 +136,12 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
         const shownLanes = collapsible && !open ? MAX_LANES : laneCount;
         const lanes = packed.filter((l) => l.lane < shownLanes);
         const hidden = packed.length - lanes.length;
-        const labelH = (machineTime ? LABEL_MIN_H : 0) + (readings ? READINGS_H : 0) + (collapsible ? TOGGLE_H : 0);
+        const readingsH = readings ? READINGS_H + (isStale(readings.byChamber[chamber.id], now) ? STALE_H : 0) : 0;
+        const labelH = (machineTime ? LABEL_MIN_H : 0) + readingsH + (collapsible ? TOGGLE_H : 0);
         const height = Math.max(shownLanes * LANE_H + ROW_PAD * 2, labelH);
         return { chamber, stats, lanes, height, collapsible, open, hidden };
       }),
-    [rows, msPerPx, itemsForWindow, view, machineTime, readings, expanded],
+    [rows, msPerPx, itemsForWindow, view, machineTime, readings, now, expanded],
   );
 
   const anyBars = laidOut.some((r) => r.lanes.length > 0);
@@ -413,25 +415,42 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
 /** Readings older than this are shown with their age: the controller has stopped reporting. */
 export const STALE_READING_MS = 15 * 60_000;
 
-/** "🌡 85.0 / 85.0 °C  💧 85.0 / 85.0 %" – actual / set, as on LG's Overview; with its age when old. */
+/** A chamber's readings are old when its controller stopped reporting. */
+const isStale = (r: ChamberReadings | null | undefined, now: number) => r?.at != null && now - r.at > STALE_READING_MS;
+
+/**
+ * "🌡 85.0/85.0 °C   💧 85.0/85.0 %" – actual (bold) / set, as on LG's Overview cards.
+ * Old readings are greyed, with a line saying when they were last reported.
+ */
 function ReadingsLine({ readings, now }: { readings: ChamberReadings | null | undefined; now: number }) {
-  const stale = readings?.at != null && now - readings.at > STALE_READING_MS;
-  return (
-    <span
-      data-testid="chamber-readings"
-      className={`flex items-center gap-2.5 whitespace-nowrap text-[11px] ${stale ? "text-ink-3/80" : "text-ink-3"}`}
-      title={readings?.at != null ? `Actual / set, read ${formatDateTime(readings.at, now)}` : undefined}
-    >
-      <span className="inline-flex items-center gap-1">
-        <Thermometer size={12} aria-label="Temperature, actual / set" className="shrink-0" />
-        <b className={`tabular font-semibold ${stale ? "text-ink-3" : "text-ink-2"}`}>{formatReading(readings?.actualTemp)}</b>/{formatReading(readings?.setTemp)} °C
-      </span>
-      <span className="inline-flex items-center gap-1">
-        <Droplets size={12} aria-label="Humidity, actual / set" className="shrink-0" />
-        <b className={`tabular font-semibold ${stale ? "text-ink-3" : "text-ink-2"}`}>{formatReading(readings?.actualHumidity)}</b>/{formatReading(readings?.setHumidity)} %
-      </span>
-      {stale && <span className="ml-auto rounded bg-[#fdf0e8] px-1 text-[10px] font-medium text-[#a4471a]">{formatAge(readings!.at!, now)} old</span>}
+  const stale = isStale(readings, now);
+  const value = (actual: number | null | undefined, set: number | null | undefined, unit: string) => (
+    <span className="tabular">
+      <b className={`font-semibold ${stale ? "text-ink-3" : "text-ink-2"}`}>{formatReading(actual)}</b>/{formatReading(set)} {unit}
     </span>
+  );
+  return (
+    <>
+      <span
+        data-testid="chamber-readings"
+        className={`flex justify-between gap-2 whitespace-nowrap text-[11px] ${stale ? "text-ink-3/80" : "text-ink-3"}`}
+        title={readings?.at != null ? `Actual / set, read ${formatDateTime(readings.at, now)}` : undefined}
+      >
+        <span className="inline-flex items-center gap-1">
+          <Thermometer size={12} aria-label="Temperature, actual / set" className="shrink-0" />
+          {value(readings?.actualTemp, readings?.setTemp, "°C")}
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <Droplets size={12} aria-label="Humidity, actual / set" className="shrink-0" />
+          {value(readings?.actualHumidity, readings?.setHumidity, "%")}
+        </span>
+      </span>
+      {stale && (
+        <span data-testid="chamber-readings-age" className="whitespace-nowrap text-[11px] font-medium text-[#a4471a]">
+          Not live: last reading {formatAge(readings!.at!, now)} ago
+        </span>
+      )}
+    </>
   );
 }
 
