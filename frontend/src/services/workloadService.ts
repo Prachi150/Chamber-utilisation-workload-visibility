@@ -31,7 +31,7 @@ export function fetchWorkload(period: Range, options: { asOf?: number; signal?: 
  */
 export async function fetchMachineTime(
   period: Range,
-  options: { signal?: AbortSignal; onProgress?: (partial: MachineTime) => void } = {},
+  options: { asOf?: number; signal?: AbortSignal; onProgress?: (partial: MachineTime) => void } = {},
 ): Promise<MachineTime | undefined> {
   const window = { from: period.start, to: period.end };
   try {

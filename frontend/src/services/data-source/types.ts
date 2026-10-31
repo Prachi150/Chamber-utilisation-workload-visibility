@@ -25,9 +25,8 @@ export interface ChamberDataSource {
   /**
    * Run/stop time per chamber for exactly this window (the selected date range), when the
    * source reports it. `onProgress` receives the figures so far as chambers come in.
+   * `asOf` defines "now" (which parts of the range are finished).
    * Throws AuthRequiredError like getWorkload; other failures become a note.
    */
-  getMachineTime?(window: WorkloadQuery, options?: { signal?: AbortSignal; onProgress?: (partial: MachineTime) => void }): Promise<MachineTime>;
-  /** Forgets anything kept between loads (Refresh asks the source again). */
-  clearCache?(): void;
+  getMachineTime?(window: WorkloadQuery, options?: { asOf?: number; signal?: AbortSignal; onProgress?: (partial: MachineTime) => void }): Promise<MachineTime>;
 }

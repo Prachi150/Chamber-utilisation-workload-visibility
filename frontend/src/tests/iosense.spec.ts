@@ -49,9 +49,14 @@ test("asks for an SSO token, exchanges it, then loads every chamber with paging"
   // Runtime/downtime asked for exactly LG's "This Month" window, per chamber.
   await expect(page.getByTestId("gantt-row-LGPLC_J1")).toContainText("Runtime 4d 4h");
   await expect(page.getByTestId("gantt-row-LGPLC_A1")).toContainText("Downtime 5d 15h");
+  // Runtime/downtime for exactly LG's "This Month", per chamber: 1–30 Oct (kept once read) and today.
   const runCalls = () => calls.filter((c) => c.path.endsWith("/LGEC/runTimeDownTime"));
-  await expect.poll(() => runCalls().length).toBe(12);
-  for (const c of runCalls()) expect(c.body).toMatchObject({ startTime: "2026-09-30T18:30:00.000Z", endTime: "2026-10-31T18:29:59.999Z", search: {} });
+  await expect.poll(() => runCalls().length).toBe(24);
+  const windows = new Set(runCalls().map((c) => JSON.stringify(c.body).replace(/"devID":"\w+",/, "")));
+  expect([...windows].map((w) => JSON.parse(w))).toEqual([
+    { startTime: "2026-09-30T18:30:00.000Z", endTime: "2026-10-30T18:29:59.999Z", search: {} },
+    { startTime: "2026-10-30T18:30:00.000Z", endTime: "2026-10-31T18:29:59.999Z", search: {} },
+  ]);
   expect(calls.some((c) => /update/i.test(c.path))).toBe(false);
   // Filters use LG's own wording.
   await expect(page.getByLabel("Test type").locator("option")).toContainText(["All test types", "MP", "Reliability"]);
@@ -125,17 +130,19 @@ test("a chamber running many tests at once shows four rows of them until expande
   await expect(track.locator('[data-testid^="gantt-bar-"]')).toHaveCount(collapsed);
 });
 
-test("the timeline shows as soon as the tests are in; runtime and downtime follow, four chambers at a time", async ({ page }) => {
+test("the timeline shows as soon as the tests are in; runtime and downtime follow, two calls at a time", async ({ page }) => {
   const replay = await replayIOsense(page);
-  replay.slowRunDown(1200);
+  replay.slowRunDown(400);
   await openSignedIn(page, `${NOW}&range=currentMonth`);
   // Tests are on screen while runtime/downtime is still on its way.
   await expect(page.locator('[data-testid^="gantt-bar-"]').first()).toBeVisible();
   await expect(page.getByTestId("gantt-row-LGPLC_C1")).toContainText("Runtime …");
+  await expect(page.getByRole("status").filter({ hasText: "Runtime & downtime" })).toContainText(/Runtime & downtime · \d+ of 12/);
   await page.screenshot({ path: `${SHOTS}/27-runtime-on-its-way.png` });
   await expect(page.getByTestId("gantt-row-LGPLC_A1")).toContainText("Downtime 5d 15h", { timeout: 15_000 });
   await expect(page.getByTestId("gantt-row-LGPLC_C1")).toContainText("Runtime 0h", { timeout: 15_000 });
-  expect(replay.mostRunDownAtOnce()).toBe(4);
+  await expect(page.getByRole("status").filter({ hasText: "Runtime & downtime" })).toBeHidden();
+  expect(replay.mostRunDownAtOnce()).toBe(2);
 });
 
 test("a big range loads only the dates on screen", async ({ page }) => {
@@ -209,6 +216,8 @@ test("an expired session returns to sign-in; Sign out clears the session", async
   const replay = await replayIOsense(page);
   await openSignedIn(page, NOW);
   await expect(rows(page)).toHaveCount(12);
+  // Runtime/downtime arrives chamber by chamber; Chamber F is last.
+  await expect(page.getByTestId("gantt-row-LGPLC_C1")).toContainText(/Runtime \d/);
 
   // The next load gets "Invalid Authorization Bearer!" with HTTP 200.
   replay.expire();

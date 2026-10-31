@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CalendarRange } from "lucide-react";
+import { CalendarRange, Loader2 } from "lucide-react";
 import type { DowntimeEvent, MachineTime, MachineTimeFigures, TestRun } from "@/types/domain";
 import type { ChamberRow } from "@/lib/utilisation/aggregate";
 import { displaySpan, HOUR_MS } from "@/lib/utilisation/intervals";
@@ -137,6 +137,8 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
   );
 
   const anyBars = laidOut.some((r) => r.lanes.length > 0);
+  // Runtime/downtime is slow in IOsense; say how far it has got for the chambers on screen.
+  const runDownDone = machineTime?.loading ? rows.filter((r) => r.chamber.id in machineTime.byChamber).length : null;
   // Downtime is only in the legend when there are downtime bars to explain (IOsense reports totals, not slots).
   const anyDowntime = laidOut.some((r) => r.lanes.some((l) => l.item.kind === "downtime"));
 
@@ -147,6 +149,12 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
       busy={busy}
       actions={
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          {runDownDone != null && (
+            <span role="status" className="inline-flex items-center gap-1.5 text-[11px] text-ink-3">
+              <Loader2 size={12} aria-hidden className="animate-spin" />
+              Runtime &amp; downtime · {runDownDone} of {rows.length}
+            </span>
+          )}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             {(["planned", "running", "completed", ...(anyDowntime ? (["downtime"] as const) : [])] as const).map((k) => (
               <span key={k} className="inline-flex items-center gap-1.5 text-[11px] text-ink-2">

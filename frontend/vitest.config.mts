@@ -8,5 +8,7 @@ export default defineConfig({
   test: {
     include: ["src/**/*.test.ts"],
     environment: "node",
+    // LG's users are in India: months, days and "This Month" follow IST, as in their browsers.
+    env: { TZ: "Asia/Kolkata" },
   },
 });

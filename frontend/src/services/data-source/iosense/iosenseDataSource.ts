@@ -5,11 +5,10 @@ import { CHAMBERS, IOSENSE } from "./config";
 import { toChamber, toTestRuns, type RawTestLog } from "./adapter";
 import { fetchRunDownTime, fetchTestLogs } from "./source";
 import { clearToken, signIn, takeSsoFromUrl } from "./auth";
+import { keepRunDown, keptRunDown, runDownPieces } from "./runDownStore";
 
-/** Runtime/downtime requests in flight at once. */
-const RUN_DOWN_AT_ONCE = 4;
-/** Runtime/downtime already read for past windows, by chamber and window. */
-const runDownCache = new Map<string, MachineTimeFigures>();
+/** Runtime/downtime requests in flight at once. IOsense computes each on request and is LG's production server. */
+const RUN_DOWN_AT_ONCE = 2;
 
 /** "Runtime and downtime could not be loaded for Chamber 09, Chamber B: IOsense did not answer within 3 min." */
 function failureNote(failed: { index: number; reason: string }[]): string | undefined {
@@ -65,29 +64,37 @@ export const iosenseLiveSource: ChamberDataSource = {
   async getMachineTime(window, options) {
     const byChamber: Record<string, MachineTimeFigures | null> = {};
     const failed: { index: number; reason: string }[] = [];
-    // Figures for a window wholly in the past do not change; asked for again only after Refresh.
-    const settled = window.to <= Date.now();
     const result = (loading: boolean): MachineTime => ({ window: { from: window.from, to: window.to }, byChamber: { ...byChamber }, loading, note: failureNote(failed) });
+    // One task per chamber and piece (calendar months, today on its own), chamber by chamber, so chambers complete in order.
+    const now = options?.asOf ?? Date.now();
+    const pieces = runDownPieces(window.from, window.to, now);
+    const sums = CHAMBERS.map(() => ({ runHours: 0, downHours: 0, left: pieces.length, failed: false }));
+    const tasks = CHAMBERS.flatMap((device, index) => pieces.map((piece) => ({ device, index, piece })));
     let next = 0;
     let stop: unknown = null;
-    // A few chambers at a time: each answer can take many seconds, and the browser has only six connections per server.
     const worker = async () => {
-      while (next < CHAMBERS.length && !stop) {
-        const index = next++;
-        const device = CHAMBERS[index];
-        const key = `${device.devID}|${window.from}|${window.to}`;
+      while (next < tasks.length && !stop) {
+        const { device, index, piece } = tasks[next++];
+        const sum = sums[index];
+        if (sum.failed) continue;
         try {
-          let figures = runDownCache.get(key);
+          let figures = keptRunDown(device.devID, piece, now);
           if (!figures) {
-            figures = await fetchRunDownTime(device.devID, window.from, window.to, options?.signal);
-            if (settled) runDownCache.set(key, figures);
+            figures = await fetchRunDownTime(device.devID, piece.from, piece.to, options?.signal);
+            keepRunDown(device.devID, piece, figures, now);
           }
-          byChamber[device.devID] = figures;
+          sum.runHours += figures.runHours;
+          sum.downHours += figures.downHours;
+          if (--sum.left > 0) continue;
+          byChamber[device.devID] = { runHours: sum.runHours, downHours: sum.downHours };
         } catch (e) {
           if (e instanceof AuthRequiredError || (e instanceof DOMException && e.name === "AbortError")) {
             stop ??= e;
             return;
           }
+          // Its other pieces may be in flight too: the chamber is named once.
+          if (sum.failed) continue;
+          sum.failed = true;
           byChamber[device.devID] = null;
           failed.push({ index, reason: e instanceof Error ? e.message : String(e) });
         }
@@ -97,8 +104,5 @@ export const iosenseLiveSource: ChamberDataSource = {
     await Promise.all(Array.from({ length: RUN_DOWN_AT_ONCE }, worker));
     if (stop) throw stop;
     return result(false);
-  },
-  clearCache() {
-    runDownCache.clear();
   },
 };

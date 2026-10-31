@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { inflateRawSync } from "node:zlib";
 import { expect, test, type Page } from "@playwright/test";
 import { openSignedIn, replayIOsense } from "./replay";
-import { MP_TESTS } from "./fixtures/testLogs";
+import { MP_TESTS, RUN_DOWN_OCTOBER } from "./fixtures/testLogs";
+import { formatDaysHours } from "@/lib/format";
 
 /**
  * These specs exercise the UI with a pinned clock, signed in to a stand-in for LG's IOsense that
@@ -76,7 +77,8 @@ test("clicking a chamber name opens its workload for the range", async ({ page }
   await page.getByTestId("gantt-row-LGPLC_A1").click();
   const drawer = page.getByRole("dialog");
   await expect(drawer).toContainText("Chamber 12");
-  await expect(drawer).toContainText("5 days 15 hrs"); // downtime, as IOsense reports it
+  // Downtime as IOsense reports it for this week (the stand-in runs at Chamber 12's October rate).
+  await expect(drawer).toContainText(formatDaysHours((RUN_DOWN_OCTOBER.LGPLC_A1.downTime * 7) / 31 / 3600));
   await expect(drawer.getByRole("button", { name: /Open Chamber Detail/ })).toHaveCount(0);
 });
 

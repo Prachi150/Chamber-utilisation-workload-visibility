@@ -85,7 +85,7 @@ export function useWorkloadData<P extends Range>(period: P | null, asOf: number 
         keep({ window: { from: start, to: end }, byChamber: {}, loading: true });
         setLoaded({ data, period: latest.current });
         setStatus("ready");
-        return fetchMachineTime({ start, end }, { signal: ac.signal, onProgress: keep }).then((m) =>
+        return fetchMachineTime({ start, end }, { asOf, signal: ac.signal, onProgress: keep }).then((m) =>
           keep(m ?? { window: { from: start, to: end }, byChamber: {}, note: "Runtime and downtime are not available." }),
         );
       })

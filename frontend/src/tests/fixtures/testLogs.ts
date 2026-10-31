@@ -141,9 +141,16 @@ export function testLogsPage(body: { devID: string; startTime: string; endTime: 
   return { totalCount: all.length, data: all.slice((page - 1) * limit, page * limit) };
 }
 
-/** What LGEC/runTimeDownTime answers, in seconds. Chamber 12's are the figures on LG's own page for October. */
-export const RUN_DOWN_SECONDS: Record<string, { runTime: number; downTime: number }> = {
+/** Runtime/downtime per chamber for October 2026 (IST), in seconds. Chamber 12's are the figures on LG's own page. */
+export const RUN_DOWN_OCTOBER: Record<string, { runTime: number; downTime: number }> = {
   LGPLC_J1: { runTime: 360_000, downTime: 36_000 },
   LGPLC_A1: { runTime: 572_895, downTime: 488_923 },
 };
-export const runDownTime = (devID: string) => RUN_DOWN_SECONDS[devID] ?? { runTime: 0, downTime: 0 };
+const OCTOBER_S = 31 * 86_400;
+
+/** What LGEC/runTimeDownTime answers, in seconds: the October rate over the window asked for (its end is inclusive). */
+export function runDownTime(body: { devID: string; startTime: string; endTime: string }) {
+  const rate = RUN_DOWN_OCTOBER[body.devID] ?? { runTime: 0, downTime: 0 };
+  const seconds = (Date.parse(body.endTime) + 1 - Date.parse(body.startTime)) / 1000;
+  return { runTime: (rate.runTime * seconds) / OCTOBER_S, downTime: (rate.downTime * seconds) / OCTOBER_S };
+}

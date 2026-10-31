@@ -72,16 +72,20 @@ function stubIOsense(opts: { fail?: string[]; expired?: boolean; hang?: string[]
       // Never answers; gives up only when the request is aborted.
       if (opts.hang?.includes(body.devID)) return new Promise<Response>((_, reject) => init.signal!.addEventListener("abort", () => reject(init.signal!.reason)));
       const logs = url.match(/\/LGEC\/testLogs\/(\d+)\/(\d+)$/);
-      return reply({ success: true, data: logs ? testLogsPage(body, Number(logs[1]), Number(logs[2])) : runDownTime(body.devID) });
+      return reply({ success: true, data: logs ? testLogsPage(body, Number(logs[1]), Number(logs[2])) : runDownTime(body) });
     }),
   );
   return calls;
 }
 
-beforeEach(() => {
-  iosenseLiveSource.clearCache?.();
+const memoryStorage = () => {
   const store = new Map<string, string>();
-  vi.stubGlobal("sessionStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) });
+  return { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) };
+};
+
+beforeEach(() => {
+  vi.stubGlobal("sessionStorage", memoryStorage());
+  vi.stubGlobal("localStorage", memoryStorage());
   setToken("Bearer eyJ.fake.session");
 });
 
@@ -174,19 +178,23 @@ describe("IOsense live source (LGEC/testLogs)", () => {
 });
 
 describe("IOsense runtime / downtime (LGEC/runTimeDownTime)", () => {
-  it("asks for exactly the selected range, with LG's inclusive end", async () => {
+  /** After October: the whole month is finished. */
+  const LATER = Date.parse("2026-11-15T00:00:00Z");
+
+  it("covers exactly the selected range with LG's inclusive ends, today asked on its own", async () => {
     const calls = stubIOsense();
-    await iosenseLiveSource.getMachineTime!(october);
-    expect(calls).toHaveLength(12);
-    for (const c of calls) {
-      expect(c.url).toBe("http://10.102.120.46:3002/api/account/LGEC/runTimeDownTime");
-      expect(c.body).toMatchObject({ startTime: "2026-09-30T18:30:00.000Z", endTime: "2026-10-31T18:29:59.999Z", search: {} });
-    }
+    await iosenseLiveSource.getMachineTime!(october, { asOf: NOW }); // 31 Oct, 12:15 IST
+    expect(calls).toHaveLength(24);
+    for (const c of calls) expect(c.url).toBe("http://10.102.120.46:3002/api/account/LGEC/runTimeDownTime");
+    expect(calls.filter((c) => c.body.devID === "LGPLC_A1").map((c) => c.body)).toEqual([
+      { devID: "LGPLC_A1", startTime: "2026-09-30T18:30:00.000Z", endTime: "2026-10-30T18:29:59.999Z", search: {} },
+      { devID: "LGPLC_A1", startTime: "2026-10-30T18:30:00.000Z", endTime: "2026-10-31T18:29:59.999Z", search: {} },
+    ]);
   });
 
   it("figures are seconds: Chamber 12 for October reads exactly as LG's page (6 days 15 hrs / 5 days 15 hrs)", async () => {
     stubIOsense();
-    const a1 = (await iosenseLiveSource.getMachineTime!(october)).byChamber.LGPLC_A1!;
+    const a1 = (await iosenseLiveSource.getMachineTime!(october, { asOf: NOW })).byChamber.LGPLC_A1!;
     expect(formatDaysHours(a1.runHours)).toBe("6 days 15 hrs");
     expect(formatDaysHours(a1.downHours)).toBe("5 days 15 hrs");
     expect(formatDaysHours(a1.runHours, true)).toBe("6d 15h");
@@ -194,13 +202,13 @@ describe("IOsense runtime / downtime (LGEC/runTimeDownTime)", () => {
 
   it("a chamber whose figures fail is named, and shows no figure rather than zero", async () => {
     stubIOsense({ fail: ["LGPLC_M1"] });
-    const m = await iosenseLiveSource.getMachineTime!(october);
+    const m = await iosenseLiveSource.getMachineTime!(october, { asOf: NOW });
     expect(m.byChamber.LGPLC_M1).toBeNull();
     expect(m.byChamber.LGPLC_K1).toEqual({ runHours: 0, downHours: 0 });
     expect(m.note).toBe("Runtime and downtime could not be loaded for Chamber 09: Internal server error.");
   });
 
-  it("asks four chambers at a time and reports each as it arrives", async () => {
+  it("asks two at a time and reports each chamber as it arrives", async () => {
     vi.useFakeTimers();
     try {
       let inFlight = 0;
@@ -208,19 +216,18 @@ describe("IOsense runtime / downtime (LGEC/runTimeDownTime)", () => {
       vi.stubGlobal(
         "fetch",
         vi.fn(async (_url: string, init: RequestInit) => {
-          const { devID } = JSON.parse(String(init.body));
           inFlight++;
           most = Math.max(most, inFlight);
           await new Promise((r) => setTimeout(r, 1000)); // IOsense computing
           inFlight--;
-          return new Response(JSON.stringify({ success: true, data: runDownTime(devID) }), { status: 200 });
+          return new Response(JSON.stringify({ success: true, data: runDownTime(JSON.parse(String(init.body))) }), { status: 200 });
         }),
       );
       const seen: number[] = [];
-      const loading = iosenseLiveSource.getMachineTime!(october, { onProgress: (m) => seen.push(Object.keys(m.byChamber).length) });
-      await vi.advanceTimersByTimeAsync(3000);
+      const loading = iosenseLiveSource.getMachineTime!(october, { asOf: LATER, onProgress: (m) => seen.push(Object.keys(m.byChamber).length) });
+      await vi.advanceTimersByTimeAsync(6000);
       const m = await loading;
-      expect(most).toBe(4);
+      expect(most).toBe(2);
       expect(seen).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
       expect(m.loading).toBe(false);
       expect(Object.keys(m.byChamber)).toHaveLength(12);
@@ -233,9 +240,9 @@ describe("IOsense runtime / downtime (LGEC/runTimeDownTime)", () => {
     vi.useFakeTimers();
     try {
       stubIOsense({ hang: CHAMBERS.map((c) => c.devID) });
-      const loading = iosenseLiveSource.getMachineTime!(october);
-      // Four at a time: 12 chambers take three rounds of the limit.
-      await vi.advanceTimersByTimeAsync(3 * RUN_DOWN_TIMEOUT_MS);
+      const loading = iosenseLiveSource.getMachineTime!(october, { asOf: LATER });
+      // Two at a time: 12 chambers take six rounds of the limit.
+      await vi.advanceTimersByTimeAsync(6 * RUN_DOWN_TIMEOUT_MS);
       const m = await loading;
       expect(Object.values(m.byChamber).every((v) => v === null)).toBe(true);
       expect(m.note).toBe(`Runtime and downtime could not be loaded for ${CHAMBERS.map((c) => c.name).join(", ")}: IOsense did not answer within 3 min.`);
@@ -244,18 +251,34 @@ describe("IOsense runtime / downtime (LGEC/runTimeDownTime)", () => {
     }
   });
 
-  it("remembers figures for past ranges until Refresh clears them; the current range is always asked again", async () => {
+  it("asks one calendar month at a time and adds the months up", async () => {
+    const calls = stubIOsense();
+    const julyToOctober = { from: Date.parse("2026-06-30T18:30:00.000Z"), to: Date.parse("2026-10-31T18:30:00.000Z") };
+    const m = await iosenseLiveSource.getMachineTime!(julyToOctober, { asOf: LATER });
+    const a1 = calls.filter((c) => c.body.devID === "LGPLC_A1").map((c) => [c.body.startTime, c.body.endTime]);
+    expect(a1).toEqual([
+      ["2026-06-30T18:30:00.000Z", "2026-07-31T18:29:59.999Z"],
+      ["2026-07-31T18:30:00.000Z", "2026-08-31T18:29:59.999Z"],
+      ["2026-08-31T18:30:00.000Z", "2026-09-30T18:29:59.999Z"],
+      ["2026-09-30T18:30:00.000Z", "2026-10-31T18:29:59.999Z"],
+    ]);
+    // The stand-in runs Chamber 12 at its October rate, so 123 days add up to 123/31 of October.
+    expect(m.byChamber.LGPLC_A1!.runHours).toBeCloseTo((572_895 * 123) / 31 / 3600, 6);
+  });
+
+  it("keeps finished pieces in this browser; only today's is asked every time", async () => {
     const calls = stubIOsense();
     const september = { from: Date.parse("2026-08-31T18:30:00.000Z"), to: Date.parse("2026-09-30T18:30:00.000Z") };
-    const future = { from: Date.now() - 86_400_000, to: Date.now() + 86_400_000 };
-    await iosenseLiveSource.getMachineTime!(september);
-    await iosenseLiveSource.getMachineTime!(september);
+    await iosenseLiveSource.getMachineTime!(september, { asOf: NOW });
+    const again = await iosenseLiveSource.getMachineTime!(september, { asOf: NOW });
     expect(calls).toHaveLength(12);
-    iosenseLiveSource.clearCache!();
-    await iosenseLiveSource.getMachineTime!(september);
-    expect(calls).toHaveLength(24);
-    await iosenseLiveSource.getMachineTime!(future);
-    await iosenseLiveSource.getMachineTime!(future);
-    expect(calls).toHaveLength(48);
+    expect(formatDaysHours(again.byChamber.LGPLC_A1!.runHours)).toBe(formatDaysHours((572_895 * 30) / 31 / 3600));
+    // October: 1st – 30th is finished; 31 Oct (today) is asked again on every load.
+    await iosenseLiveSource.getMachineTime!(october, { asOf: NOW });
+    expect(calls).toHaveLength(12 + 24);
+    const twice = await iosenseLiveSource.getMachineTime!(october, { asOf: NOW });
+    expect(calls).toHaveLength(12 + 24 + 12);
+    expect(calls.slice(-12).every((c) => c.body.startTime === "2026-10-30T18:30:00.000Z")).toBe(true);
+    expect(formatDaysHours(twice.byChamber.LGPLC_A1!.downHours)).toBe("5 days 15 hrs");
   });
 });

@@ -77,12 +77,11 @@ export function ChamberUtilisationDashboard({ navigation }: Props) {
     },
     [source, retry],
   );
-  // Moves the clock to now and always reloads from the source, even within the same minute.
+  // Moves the clock to now and always reloads, even within the same minute.
   const refresh = useCallback(() => {
-    source?.clearCache?.();
     clock.refresh();
     retry();
-  }, [source, clock, retry]);
+  }, [clock, retry]);
   const signOut = useCallback(() => {
     source?.auth?.signOut();
     retry();

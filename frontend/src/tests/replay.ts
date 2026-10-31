@@ -55,7 +55,7 @@ export async function replayIOsense(page: Page, opts: { fail?: string[] } = {}) 
         await new Promise((resolve) => setTimeout(resolve, runDownDelayMs));
         runDownInFlight--;
       }
-      return reply({ success: true, data: logs ? testLogsPage(body, Number(logs[1]), Number(logs[2])) : runDownTime(body.devID) });
+      return reply({ success: true, data: logs ? testLogsPage(body, Number(logs[1]), Number(logs[2])) : runDownTime(body) });
     }
     return route.fulfill({ status: 404, headers: cors, body: "{}" });
   });
