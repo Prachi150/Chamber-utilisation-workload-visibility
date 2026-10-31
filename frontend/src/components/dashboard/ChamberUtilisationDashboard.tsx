@@ -14,16 +14,11 @@ import { loadRuntimeConfig } from "@/lib/runtimeConfig";
 import { exportWorkloadWorkbook } from "@/services/exportWorkbook";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { DashboardFilters } from "./DashboardFilters";
-import { DrillDownDrawer, type DashboardNavigation, type DrillSelection } from "./DrillDownDrawer";
+import { DrillDownDrawer, type ChamberLink, type DrillSelection } from "./DrillDownDrawer";
 import { ChamberGantt } from "./ChamberGantt";
 import { SignInPanel } from "./SignInPanel";
 
-interface Props {
-  /** Optional hand-off into the host application's Chamber / Test Detail pages. */
-  navigation?: DashboardNavigation;
-}
-
-export function ChamberUtilisationDashboard({ navigation }: Props) {
+export function ChamberUtilisationDashboard() {
   // Set on the client once the site's dashboard-config.json (the IOsense address) is read,
   // so server and client render the same first frame.
   const [source, setSource] = useState<ChamberDataSource | null>(null);
@@ -51,6 +46,12 @@ export function ChamberUtilisationDashboard({ navigation }: Props) {
   const shown = workload.loadedPeriod ?? period;
 
   const engine = useMemo(() => (workload.data && filters ? createEngine(workload.data, filters, ACTIVE_DEFINITION) : null), [workload.data, filters]);
+  // Each chamber's own IOsense page, for the range on screen (when dashboard-config.json says where they are).
+  const chamberUrl = useMemo<ChamberLink | undefined>(() => {
+    const page = source?.chamberPageUrl;
+    if (!page || !shown) return undefined;
+    return (chamberId) => page(chamberId, { from: shown.start, to: shown.end });
+  }, [source, shown]);
   const model = useMemo(() => (engine && shown ? buildDashboardModel(engine, shown) : null), [engine, shown]);
 
   const selectChamber = useCallback((chamberId: string) => setSelection({ kind: "chamber", chamberId }), []);
@@ -221,6 +222,7 @@ export function ChamberUtilisationDashboard({ navigation }: Props) {
                 itemsForWindow={itemsForWindow}
                 machineTime={machineTime}
                 readings={readings}
+                chamberUrl={chamberUrl}
                 busy={busy}
               />
             </div>
@@ -233,7 +235,7 @@ export function ChamberUtilisationDashboard({ navigation }: Props) {
                 heatRows={model.heatmap.rows}
                 machineTime={machineTime}
                 readings={readings}
-                navigation={navigation}
+                chamberUrl={chamberUrl}
                 onClose={closeDrawer}
                 onSelect={setSelection}
               />

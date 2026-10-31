@@ -1,4 +1,5 @@
 {
   "iosenseApiUrl": "http://10.102.120.46:3002",
-  "iosenseOrganisation": "http://10.102.120.46"
+  "iosenseOrganisation": "http://10.102.120.46",
+  "chamberPageUrl": "http://10.102.120.46/devices/lg_env_chmbr_tst?devID={devID}"
 }

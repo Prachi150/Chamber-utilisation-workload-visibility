@@ -65,7 +65,10 @@ test("clicking a bar shows which test the plan is for", async ({ page }) => {
   const drawer = page.getByRole("dialog");
   await expect(drawer).toContainText(name);
   for (const field of ["Part name", "Part number", "Supplier", "Planned start", "Planned end"]) await expect(drawer).toContainText(field);
-  await expect(drawer.getByRole("button", { name: /Open Test Detail/ })).toHaveCount(0);
+  // Its chamber's IOsense page is one click away, in a new tab.
+  const toChamber = drawer.getByRole("link", { name: /^Open Chamber \w+ in IOsense$/ });
+  await expect(toChamber).toHaveAttribute("href", /^http:\/\/10\.102\.120\.46\/devices\/lg_env_chmbr_tst\?devID=LGPLC_\w+$/);
+  await expect(toChamber).toHaveAttribute("target", "_blank");
   await page.mouse.move(0, 0);
   await page.screenshot({ path: `${SHOTS}/03-test-details.png` });
   await page.keyboard.press("Escape");
@@ -79,7 +82,7 @@ test("clicking a chamber name opens its workload for the range", async ({ page }
   await expect(drawer).toContainText("Chamber 12");
   // Downtime as IOsense reports it for this week (the stand-in runs at Chamber 12's October rate).
   await expect(drawer).toContainText(formatDaysHours((RUN_DOWN_OCTOBER.LGPLC_A1.downTime * 7) / 31 / 3600));
-  await expect(drawer.getByRole("button", { name: /Open Chamber Detail/ })).toHaveCount(0);
+  await expect(drawer.getByRole("link", { name: "Open Chamber 12 in IOsense" })).toHaveAttribute("href", "http://10.102.120.46/devices/lg_env_chmbr_tst?devID=LGPLC_A1");
 });
 
 test("time scale switches between daily, weekly and monthly", async ({ page }) => {

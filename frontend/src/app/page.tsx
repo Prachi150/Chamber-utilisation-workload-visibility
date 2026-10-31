@@ -1,7 +1,6 @@
 import { ChamberUtilisationDashboard } from "@/components/dashboard/ChamberUtilisationDashboard";
 
 export default function Page() {
-  // `navigation` is intentionally omitted: Chamber Detail / Test Detail routes
-  // live in the host application and are wired in during integration.
+  // Links to each chamber's IOsense page come from "chamberPageUrl" in public/dashboard-config.json.
   return <ChamberUtilisationDashboard />;
 }

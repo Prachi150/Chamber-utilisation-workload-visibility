@@ -48,6 +48,7 @@ All 12 devices of type "Environmental Chamber Test Machine" (from `GET /api/acco
 - **Names** follow the Overview ("Chamber 01"). In IOsense they have no leading zero, and some carry trailing spaces.
 - **J1/E1 tags are swapped.** The Overview shows J1's tests under Chamber 01, so names win over tags. The Overview's link for Chamber 09 opens `devID=LGPLC_M1`, which matches.
 - `Non_Chamber_Tests` shares the device type but is not a chamber, so it is left out.
+- **Chamber pages in IOsense:** `http://10.102.120.46/devices/lg_env_chmbr_tst?devID=<devID>` (Chamber 01: `devID=LGPLC_J1`). The dashboard links to them through `chamberPageUrl` in `dashboard-config.json`. The page keeps its own Duration, which is not in the address.
 - **A chamber IOsense doesn't answer for** shows "No data for this range", never 0%, does not count in any total, and is named in a note above the timeline. A chamber IOsense answers for with no tests is idle: 0%.
 
 ## Sensor map (all chambers, Format 1 and Format 2)

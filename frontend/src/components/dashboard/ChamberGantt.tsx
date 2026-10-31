@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CalendarRange, Droplets, Loader2, Thermometer } from "lucide-react";
+import { CalendarRange, Droplets, ExternalLink, Loader2, Thermometer } from "lucide-react";
 import type { ChamberReadings, DowntimeEvent, LiveReadings, MachineTime, MachineTimeFigures, TestRun } from "@/types/domain";
 import type { ChamberRow } from "@/lib/utilisation/aggregate";
 import { displaySpan, HOUR_MS } from "@/lib/utilisation/intervals";
@@ -28,6 +28,8 @@ interface Props {
   machineTime?: MachineTime;
   /** Each chamber's latest temperature and humidity. */
   readings?: LiveReadings;
+  /** A chamber's own IOsense page (opened in a new tab from the ↗ by its name). */
+  chamberUrl?: (chamberId: string) => string | null;
   busy?: boolean;
 }
 
@@ -61,7 +63,7 @@ const SCALE_OPTIONS: { value: TimeScale; label: string }[] = [
   { value: "month", label: "Monthly" },
 ];
 
-export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectTest, onSelectChamber, itemsForWindow, machineTime, readings, busy }: Props) {
+export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectTest, onSelectChamber, itemsForWindow, machineTime, readings, chamberUrl, busy }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const head = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLDivElement>(null);
@@ -233,17 +235,35 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
                   <div
                     key={chamber.id}
                     {...hoverBand(chamber.id)}
-                    className={`flex flex-col border-b border-line-strong ${active === chamber.id ? "bg-brand-50" : i % 2 ? "bg-[#e7ecf3]" : "bg-[#f8fafc]"}`}
+                    data-testid={`gantt-row-${chamber.id}`}
+                    className={`group relative flex flex-col border-b border-line-strong ${active === chamber.id ? "bg-brand-50" : i % 2 ? "bg-[#e7ecf3]" : "bg-[#f8fafc]"}`}
                     style={{ height }}
                   >
+                    {/* The whole label opens the chamber's panel; the ↗ link and the toggle sit above it. */}
                     <button
                       type="button"
-                      data-testid={`gantt-row-${chamber.id}`}
+                      aria-label={`${chamber.name}: workload for this range`}
                       onClick={() => onSelectChamber(chamber.id)}
-                      className="group flex w-full min-h-0 flex-1 flex-col justify-center gap-1.5 px-4 py-2 text-left outline-none hover:bg-brand-50 focus-visible:bg-brand-50"
-                    >
+                      className="absolute inset-0 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500"
+                    />
+                    <div className="pointer-events-none relative flex min-h-0 flex-1 flex-col justify-center gap-1.5 px-4 py-2">
                       <span className="flex items-baseline justify-between gap-2">
-                        <span className="text-[13px] font-semibold text-ink group-hover:text-brand-700">{chamber.name}</span>
+                        <span className="flex min-w-0 items-center gap-1.5">
+                          <span className="text-[13px] font-semibold text-ink group-hover:text-brand-700">{chamber.name}</span>
+                          {chamberUrl?.(chamber.id) && (
+                            <a
+                              href={chamberUrl(chamber.id)!}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              aria-label={`Open ${chamber.name} in IOsense`}
+                              title={`Open ${chamber.name} in IOsense`}
+                              data-testid={`chamber-page-${chamber.id}`}
+                              className="pointer-events-auto inline-flex size-5 items-center justify-center rounded text-ink-3 outline-none hover:bg-brand-100 hover:text-brand-700 focus-visible:ring-2 focus-visible:ring-brand-500"
+                            >
+                              <ExternalLink size={13} aria-hidden />
+                            </a>
+                          )}
+                        </span>
                         {stats.hasData && <span className="tabular text-[12px] font-semibold text-ink-2">{formatPct(stats.utilisation, 0)}</span>}
                       </span>
                       {stats.hasData ? (
@@ -260,13 +280,13 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
                       )}
                       {machineTime && <MachineTimeLine figures={machineTime.byChamber[chamber.id]} loading={machineTime.loading} />}
                       {readings && <ReadingsLine readings={readings.byChamber[chamber.id]} now={now} />}
-                    </button>
+                    </div>
                     {collapsible && (
                       <button
                         type="button"
                         onClick={() => toggle(chamber.id)}
                         aria-expanded={open}
-                        className="mx-4 mb-2 h-5 self-start rounded px-1.5 text-[11px] font-semibold text-brand-600 outline-none hover:bg-brand-50 focus-visible:ring-2 focus-visible:ring-brand-500"
+                        className="relative mx-4 mb-2 h-5 self-start rounded px-1.5 text-[11px] font-semibold text-brand-600 outline-none hover:bg-brand-100 focus-visible:ring-2 focus-visible:ring-brand-500"
                       >
                         {open ? "Show less" : `+${hidden} more tests`}
                       </button>

@@ -10,6 +10,8 @@ export interface RuntimeConfig {
   iosenseApiUrl?: string;
   /** IOsense web origin, sent as the `organisation` header, e.g. http://10.102.120.46 */
   iosenseOrganisation?: string;
+  /** A chamber's own IOsense page, e.g. "http://10.102.120.46/…?devID={devID}"; links appear when set. */
+  chamberPageUrl?: string;
 }
 
 let current: RuntimeConfig = {};
@@ -23,7 +25,7 @@ export function loadRuntimeConfig(): Promise<RuntimeConfig> {
     .then((res) => (res.ok ? res.json() : {}))
     .catch(() => ({}))
     .then((json: Record<string, unknown>) => {
-      current = { iosenseApiUrl: text(json?.iosenseApiUrl), iosenseOrganisation: text(json?.iosenseOrganisation) };
+      current = { iosenseApiUrl: text(json?.iosenseApiUrl), iosenseOrganisation: text(json?.iosenseOrganisation), chamberPageUrl: text(json?.chamberPageUrl) };
       return current;
     });
   return loading;

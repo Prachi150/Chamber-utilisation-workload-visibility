@@ -12,11 +12,8 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Paginator } from "@/components/ui/Paginator";
 import { heatBin, StatusChip, Swatch } from "./visuals";
 
-/** Hooks into the host application's existing pages. Omit until routes are wired. */
-export interface DashboardNavigation {
-  openChamberDetail?: (chamberId: string) => void;
-  openTestDetail?: (testId: string) => void;
-}
+/** A chamber's own page in IOsense, when dashboard-config.json says where chamber pages are. */
+export type ChamberLink = (chamberId: string) => string | null;
 
 export type DrillSelection =
   | { kind: "chamber"; chamberId: string }
@@ -32,13 +29,18 @@ interface Props {
   machineTime?: MachineTime;
   /** Each chamber's latest temperature and humidity. */
   readings?: LiveReadings;
-  navigation?: DashboardNavigation;
+  chamberUrl?: ChamberLink;
   onClose: () => void;
   onSelect: (s: DrillSelection) => void;
 }
 
-export function DrillDownDrawer({ selection, engine, period, heatRows, machineTime, readings, navigation, onClose, onSelect }: Props) {
+export function DrillDownDrawer({ selection, engine, period, heatRows, machineTime, readings, chamberUrl, onClose, onSelect }: Props) {
   if (!selection) return null;
+  // "Open Chamber 09 in IOsense ↗" – only when chamber pages are configured.
+  const handOff = (chamberId: string | undefined) => {
+    const href = chamberId ? chamberUrl?.(chamberId) : null;
+    return href ? <HandOff href={href} label={`Open ${engine.byId.get(chamberId!)?.chamber.name ?? "chamber"} in IOsense`} /> : undefined;
+  };
   if (selection.kind === "test") {
     const test = engine.dataset.tests.find((t) => t.id === selection.testId);
     return (
@@ -47,7 +49,7 @@ export function DrillDownDrawer({ selection, engine, period, heatRows, machineTi
         onClose={onClose}
         title={test?.testName ?? "Test"}
         subtitle={test ? engine.byId.get(test.chamberId)?.chamber.name : undefined}
-        footer={test && navigation?.openTestDetail ? <HandOff label="Open Test Detail" onClick={() => navigation.openTestDetail!(test.id)} /> : undefined}
+        footer={handOff(test?.chamberId)}
       >
         {test ? <TestSummary test={test} now={engine.now} onOpenChamber={() => onSelect({ kind: "chamber", chamberId: test.chamberId })} /> : <EmptyState title="Test not found" />}
       </Drawer>
@@ -72,7 +74,7 @@ export function DrillDownDrawer({ selection, engine, period, heatRows, machineTi
       onClose={onClose}
       title={chamber.name}
       subtitle={`${windowLabel}${phase === "future" ? " · planned" : phase === "current" ? " · in progress" : ""}`}
-      footer={navigation?.openChamberDetail ? <HandOff label="Open Chamber Detail" onClick={() => navigation.openChamberDetail!(chamber.id)} /> : undefined}
+      footer={handOff(chamber.id)}
     >
       <div className="space-y-5">
         {(coversNow || reading) && (
@@ -314,17 +316,18 @@ function DowntimeItem({ event, now }: { event: DowntimeEvent; now: number }) {
   );
 }
 
-/** Shown only when the host application provides the destination. */
-function HandOff({ label, onClick }: { label: string; onClick: () => void }) {
+/** Opens the chamber's IOsense page in a new tab. */
+function HandOff({ label, href }: { label: string; href: string }) {
   return (
     <div className="flex justify-end">
-      <button
-        type="button"
-        onClick={onClick}
+      <a
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
         className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded bg-brand-600 px-3 text-xs font-medium text-white outline-none hover:bg-brand-700 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-1"
       >
-        {label} <ExternalLink size={13} />
-      </button>
+        {label} <ExternalLink size={13} aria-hidden />
+      </a>
     </div>
   );
 }

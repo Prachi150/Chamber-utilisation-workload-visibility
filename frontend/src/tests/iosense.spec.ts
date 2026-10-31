@@ -176,7 +176,7 @@ test("extending a range to a later end date updates runtime and downtime, asking
 test("each chamber is a band: pointing at its tests highlights its name too", async ({ page }) => {
   await replayIOsense(page);
   await openSignedIn(page, `${NOW}&range=currentMonth`);
-  const label = page.getByTestId("gantt-row-LGPLC_J1").locator("..");
+  const label = page.getByTestId("gantt-row-LGPLC_J1");
   await expect(label).not.toHaveAttribute("data-active");
   await page.getByTestId("gantt-track-LGPLC_J1").locator('[data-testid^="gantt-bar-"]').first().hover();
   await expect(label).toHaveAttribute("data-active", "true");
@@ -197,10 +197,10 @@ test("each chamber shows its latest temperature and humidity, actual / set, as o
   await expect(page.locator("#test-timeline")).not.toContainText(/not live|\bold\b|\bago\b/i);
   // Nothing in the chamber column is cut off, even "-25.0/-25.0 °C  100.0/0.0 %".
   const cut = await page.locator('[data-testid="chamber-readings"]').evaluateAll((els) =>
-    els.filter((e) => e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > e.closest("button")!.getBoundingClientRect().right - 8).map((e) => e.textContent),
+    els.filter((e) => e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > e.closest('[data-testid^="gantt-row-"]')!.getBoundingClientRect().right - 8).map((e) => e.textContent),
   );
   expect(cut).toEqual([]);
-  await page.getByTestId("gantt-row-LGPLC_G1").locator("..").screenshot({ path: `${SHOTS}/30-old-readings.png` });
+  await page.getByTestId("gantt-row-LGPLC_G1").screenshot({ path: `${SHOTS}/30-old-readings.png` });
   // Chamber 11 has no readings at all.
   await expect(readingsOf("LGPLC_L1")).toHaveText("—/— °C—/— %");
 
@@ -212,6 +212,31 @@ test("each chamber shows its latest temperature and humidity, actual / set, as o
   await expect(now).toContainText("Readings taken31 Oct, 06:44");
   await expect(now).not.toContainText(/not live/i);
   await page.screenshot({ path: `${SHOTS}/29-right-now.png` });
+});
+
+test("the ↗ by a chamber's name opens its IOsense page in a new tab; the rest of the label opens its panel", async ({ page, context }) => {
+  await context.route("http://10.102.120.46/devices/**", (route) => route.fulfill({ contentType: "text/html", body: "<title>IOsense chamber page</title>" }));
+  await replayIOsense(page);
+  await openSignedIn(page, `${NOW}&range=currentMonth`);
+  const link = page.getByTestId("chamber-page-LGPLC_M1");
+  await expect(link).toHaveAttribute("href", "http://10.102.120.46/devices/lg_env_chmbr_tst?devID=LGPLC_M1");
+  await expect(link).toHaveAccessibleName("Open Chamber 09 in IOsense");
+  const [chamberPage] = await Promise.all([page.waitForEvent("popup"), link.click()]);
+  await expect(chamberPage).toHaveURL("http://10.102.120.46/devices/lg_env_chmbr_tst?devID=LGPLC_M1");
+  await expect(page.getByRole("dialog")).toBeHidden(); // the link does not also open the panel
+  await chamberPage.close();
+
+  await page.getByTestId("gantt-row-LGPLC_M1").click();
+  await expect(page.getByRole("dialog")).toContainText("Chamber 09");
+});
+
+test("without a chamber page address in the settings, no IOsense links are shown", async ({ page }) => {
+  await page.route("**/dashboard-config.json", (route) => route.fulfill({ json: { iosenseApiUrl: API, iosenseOrganisation: "http://10.102.120.46" } }));
+  await replayIOsense(page);
+  await openSignedIn(page, `${NOW}&range=currentMonth`);
+  await expect(page.locator('[data-testid^="chamber-page-"]')).toHaveCount(0);
+  await page.getByTestId("gantt-row-LGPLC_J1").click();
+  await expect(page.getByRole("dialog").getByRole("link", { name: /in IOsense/ })).toHaveCount(0);
 });
 
 test("a big range loads only the dates on screen", async ({ page }) => {
@@ -321,6 +346,7 @@ test.describe("LG package", () => {
     expect(JSON.parse(readFileSync(join(LG_SITE, "dashboard-config.json"), "utf8"))).toEqual({
       iosenseApiUrl: API,
       iosenseOrganisation: "http://10.102.120.46",
+      chamberPageUrl: "http://10.102.120.46/devices/lg_env_chmbr_tst?devID={devID}",
     });
     // Every dashboard request is answered from the package's files, as its server would.
     await page.route(`${baseURL}/**`, (route) => {

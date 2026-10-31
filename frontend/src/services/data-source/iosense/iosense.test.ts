@@ -4,7 +4,7 @@ import { toReadings, toTestRun, type RawTestLog } from "./adapter";
 import { formatDaysHours } from "@/lib/format";
 import { iosenseLiveSource } from "./iosenseDataSource";
 import { setToken } from "./auth";
-import { CHAMBERS } from "./config";
+import { CHAMBERS, fillChamberPageUrl } from "./config";
 import { AuthRequiredError } from "../errors";
 import { CALL_TIMEOUT_MS, RUN_DOWN_TIMEOUT_MS } from "./source";
 import { IDLE_CHAMBER, latestReadings, READINGS_AT, runDownTime, testLogsPage } from "@/tests/fixtures/testLogs";
@@ -308,5 +308,21 @@ describe("IOsense latest readings (deviceData/lastDP)", () => {
     expect(r.byChamber.LGPLC_L1).toMatchObject({ actualTemp: null, at: null });
     expect(r.byChamber.LGPLC_M1).toBeNull();
     expect(r.note).toBe("Temperature and humidity could not be loaded for Chamber 09.");
+  });
+});
+
+describe("chamber page links", () => {
+  it("fills the chamber and, when the address takes them, the range", () => {
+    const window = { from: Date.parse("2026-09-30T18:30:00.000Z"), to: Date.parse("2026-10-31T18:30:00.000Z") };
+    expect(fillChamberPageUrl("http://10.102.120.46/devices/lg_env_chmbr_tst?devID={devID}", "LGPLC_J1", window)).toBe(
+      "http://10.102.120.46/devices/lg_env_chmbr_tst?devID=LGPLC_J1",
+    );
+    expect(fillChamberPageUrl("http://x/c?d={devID}&s={from}&e={toMs}", "LGPLC_A1", window)).toBe(
+      "http://x/c?d=LGPLC_A1&s=2026-09-30T18%3A30%3A00.000Z&e=1793471400000",
+    );
+  });
+
+  it("accepts only web addresses", () => {
+    expect(fillChamberPageUrl("javascript:alert({devID})", "LGPLC_J1", { from: 0, to: 1 })).toBeNull();
   });
 });

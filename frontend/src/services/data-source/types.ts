@@ -28,6 +28,8 @@ export interface ChamberDataSource {
    * `asOf` defines "now" (which parts of the range are finished).
    * Throws AuthRequiredError like getWorkload; other failures become a note.
    */
+  /** The chamber's own page in the source's web app for this range, or null when there is none. */
+  chamberPageUrl?(chamberId: string, window: WorkloadQuery): string | null;
   /** Each chamber's latest set and actual temperature and humidity, when the source has them. */
   getReadings?(options?: { signal?: AbortSignal }): Promise<LiveReadings>;
   getMachineTime?(window: WorkloadQuery, options?: { asOf?: number; signal?: AbortSignal; onProgress?: (partial: MachineTime) => void }): Promise<MachineTime>;

@@ -25,6 +25,28 @@ export const IOSENSE = {
 };
 
 /**
+ * Fills a chamber page address: {devID}, {from} / {to} (ISO) and {fromMs} / {toMs} (epoch ms)
+ * become the chamber and the selected range. Only http(s) addresses are accepted.
+ */
+export function fillChamberPageUrl(template: string, devID: string, window: { from: number; to: number }): string | null {
+  if (!/^https?:\/\//i.test(template)) return null;
+  const values: Record<string, string> = {
+    devID,
+    from: new Date(window.from).toISOString(),
+    to: new Date(window.to).toISOString(),
+    fromMs: String(window.from),
+    toMs: String(window.to),
+  };
+  return template.replace(/\{(devID|fromMs|toMs|from|to)\}/g, (_, key: string) => encodeURIComponent(values[key]));
+}
+
+/** The chamber's own IOsense page for the selected range, from dashboard-config.json's "chamberPageUrl"; null when unset. */
+export function chamberPageUrl(devID: string, window: { from: number; to: number }): string | null {
+  const template = runtimeConfig().chamberPageUrl;
+  return template ? fillChamberPageUrl(template, devID, window) : null;
+}
+
+/**
  * Read-only calls used by this dashboard.
  * Write calls seen in the recordings – e.g. PUT /api/account/LGEC/updateTestLogs – are
  * listed in iosense.md and must never be referenced here.

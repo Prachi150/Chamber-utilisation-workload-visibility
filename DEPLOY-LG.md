@@ -82,7 +82,8 @@ The settings are in `site/dashboard-config.json`:
 ```json
 {
   "iosenseApiUrl": "http://10.102.120.46:3002",
-  "iosenseOrganisation": "http://10.102.120.46"
+  "iosenseOrganisation": "http://10.102.120.46",
+  "chamberPageUrl": "http://10.102.120.46/devices/lg_env_chmbr_tst?devID={devID}"
 }
 ```
 
@@ -90,6 +91,7 @@ The settings are in `site/dashboard-config.json`:
 |---|---|
 | `iosenseApiUrl` | The IOsense API address, as users' browsers reach it. |
 | `iosenseOrganisation` | The IOsense web address. It is sent as the `organisation` header, and the **Open IOsense** link points to it. |
+| `chamberPageUrl` | A chamber's own IOsense page. `{devID}` becomes the chamber's device ID; `{from}` and `{to}` (ISO dates) or `{fromMs}` and `{toMs}` become the selected range, if the page ever takes them. Each chamber then gets a ↗ link by its name and an **Open … in IOsense** button in its panel, both opening a new tab. Remove the line to hide the links. |
 
 To change a setting, edit the file, save it and reload the page; no restart is needed. Every browser downloads this file, so **never put a password or token in it**.
 

@@ -1,7 +1,7 @@
 import type { ChamberReadings, LiveReadings, MachineTime, MachineTimeFigures, WorkloadDataset } from "@/types/domain";
 import type { ChamberDataSource } from "../types";
 import { AuthRequiredError } from "../errors";
-import { CHAMBER_SENSORS, CHAMBERS, IOSENSE } from "./config";
+import { CHAMBER_SENSORS, CHAMBERS, chamberPageUrl, IOSENSE } from "./config";
 import { toChamber, toReadings, toTestRuns, type RawTestLog } from "./adapter";
 import { fetchLatestReadings, fetchRunDownTime, fetchTestLogs } from "./source";
 import { clearToken, signIn, takeSsoFromUrl } from "./auth";
@@ -64,6 +64,7 @@ export const iosenseLiveSource: ChamberDataSource = {
       notices: [...notices, ...converted.notices],
     } satisfies WorkloadDataset;
   },
+  chamberPageUrl,
   async getReadings(options) {
     const results = await Promise.allSettled(CHAMBERS.map((d) => fetchLatestReadings(d.devID, READING_SENSORS, options?.signal)));
     const failures = results.filter((r): r is PromiseRejectedResult => r.status === "rejected").map((r) => r.reason);
