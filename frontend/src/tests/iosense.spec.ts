@@ -2,6 +2,8 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { API, GOOD_SSO, SESSION, openSignedIn, replayIOsense } from "./replay";
+import { RUN_DOWN_OCTOBER } from "./fixtures/testLogs";
+import { formatDaysHours } from "@/lib/format";
 
 /**
  * IOsense integration, end to end. LG's on-prem server cannot be reached from here, so a stand-in
@@ -143,6 +145,32 @@ test("the timeline shows as soon as the tests are in; runtime and downtime follo
   await expect(page.getByTestId("gantt-row-LGPLC_C1")).toContainText("Runtime 0h", { timeout: 15_000 });
   await expect(page.getByRole("status").filter({ hasText: "Runtime & downtime" })).toBeHidden();
   expect(replay.mostRunDownAtOnce()).toBe(2);
+});
+
+test("extending a range to a later end date updates runtime and downtime, asking only for the new months", async ({ page }) => {
+  const { calls } = await replayIOsense(page);
+  await openSignedIn(page, `${NOW}&range=previous3Months`);
+  const a1 = page.getByTestId("gantt-row-LGPLC_A1");
+  const c1 = page.getByTestId("gantt-row-LGPLC_C1");
+  const hours = (seconds: number, days: number) => formatDaysHours((seconds * days) / 31 / 3600, true);
+  // 1 Jul – 30 Sep: 92 days at Chamber 12's October rate.
+  await expect(a1).toContainText(`Downtime ${hours(RUN_DOWN_OCTOBER.LGPLC_A1.downTime, 92)}`);
+  await expect(c1).toContainText(/Runtime \d/);
+  const before = calls.filter((c) => c.path.endsWith("/runTimeDownTime")).length;
+
+  // Same start, end moved to 31 Oct.
+  await page.getByTestId("period-label").click();
+  const picker = page.getByRole("dialog", { name: "Select date range" });
+  await picker.getByLabel("End date").fill("2026-10-31");
+  await picker.getByLabel("End time").fill("23:59");
+  await picker.getByRole("button", { name: "Apply" }).click();
+  await expect(page.getByTestId("period-label")).toContainText("01 Jul – 31 Oct 2026");
+  await expect(a1).toContainText(`Downtime ${hours(RUN_DOWN_OCTOBER.LGPLC_A1.downTime, 123)}`);
+  await expect(c1).toContainText(/Runtime \d/);
+  // July–September came from memory: only 1–30 Oct and today were asked, per chamber.
+  const after = calls.filter((c) => c.path.endsWith("/runTimeDownTime")).slice(before);
+  expect(after).toHaveLength(24);
+  expect(new Set(after.map((c) => (c.body as { startTime: string }).startTime))).toEqual(new Set(["2026-09-30T18:30:00.000Z", "2026-10-30T18:30:00.000Z"]));
 });
 
 test("a big range loads only the dates on screen", async ({ page }) => {
