@@ -66,6 +66,8 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
   const tip = useFloatingTooltip();
   const isEmpty = rows.length === 0;
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  // The chamber under the pointer: its whole band (name and tests) is highlighted.
+  const [active, setActive] = useState<string | null>(null);
   const toggle = useCallback(
     (id: string) =>
       setExpanded((prev) => {
@@ -137,6 +139,13 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
   );
 
   const anyBars = laidOut.some((r) => r.lanes.length > 0);
+  // Each chamber is a band across the name column and the chart: alternate shades, a firm line between them.
+  const tops = laidOut.map((_, i) => laidOut.slice(0, i).reduce((sum, r) => sum + r.height, 0));
+  const hoverBand = (id: string) => ({
+    "data-active": active === id || undefined,
+    onMouseEnter: () => setActive(id),
+    onMouseLeave: () => setActive((cur) => (cur === id ? null : cur)),
+  });
   // Runtime/downtime is slow in IOsense; say how far it has got for the chambers on screen.
   const runDownDone = machineTime?.loading ? rows.filter((r) => r.chamber.id in machineTime.byChamber).length : null;
   // Downtime is only in the legend when there are downtime bars to explain (IOsense reports totals, not slots).
@@ -215,49 +224,63 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
           {/* Body: fixed chamber column + a chart that scrolls sideways (its own scrollbar is the pinned one below). */}
           <div className="flex">
             <div className="shrink-0 border-r border-line-strong bg-surface-2" style={{ width: LABEL_W }}>
-              {laidOut.map(({ chamber, stats, height, collapsible, open, hidden }) => (
-                <div key={chamber.id} className="flex flex-col border-b border-line" style={{ height }}>
-                  <button
-                    type="button"
-                    data-testid={`gantt-row-${chamber.id}`}
-                    onClick={() => onSelectChamber(chamber.id)}
-                    className="group flex w-full min-h-0 flex-1 flex-col justify-center gap-1.5 px-4 py-2 text-left outline-none hover:bg-brand-50 focus-visible:bg-brand-50"
+              {laidOut.map(({ chamber, stats, height, collapsible, open, hidden }, i) => {
+                return (
+                  <div
+                    key={chamber.id}
+                    {...hoverBand(chamber.id)}
+                    className={`flex flex-col border-b border-line-strong ${active === chamber.id ? "bg-brand-50" : i % 2 ? "bg-[#e7ecf3]" : "bg-[#f8fafc]"}`}
+                    style={{ height }}
                   >
-                    <span className="flex items-baseline justify-between gap-2">
-                      <span className="text-[13px] font-semibold text-ink group-hover:text-brand-700">{chamber.name}</span>
-                      {stats.hasData && <span className="tabular text-[12px] font-semibold text-ink-2">{formatPct(stats.utilisation, 0)}</span>}
-                    </span>
-                    {stats.hasData ? (
-                      <span className="flex items-center gap-2">
-                        <span aria-hidden className="h-1.5 flex-1 overflow-hidden rounded-full bg-idle">
-                          <span className="block h-full rounded-full bg-occupied" style={{ width: `${Math.min(100, stats.utilisation ?? 0)}%` }} />
-                        </span>
-                        <span className="tabular whitespace-nowrap text-[11px] text-ink-3">
-                          {formatHours(stats.occupiedHours, "")} / {formatHours(stats.capacityHours)}
-                        </span>
-                      </span>
-                    ) : (
-                      <span className="text-[11px] text-ink-3">{range.end <= chamber.inServiceFrom ? "Not in service yet" : "No data for this range"}</span>
-                    )}
-                    {machineTime && <MachineTimeLine figures={machineTime.byChamber[chamber.id]} loading={machineTime.loading} />}
-                  </button>
-                  {collapsible && (
                     <button
                       type="button"
-                      onClick={() => toggle(chamber.id)}
-                      aria-expanded={open}
-                      className="mx-4 mb-2 h-5 self-start rounded px-1.5 text-[11px] font-semibold text-brand-600 outline-none hover:bg-brand-50 focus-visible:ring-2 focus-visible:ring-brand-500"
+                      data-testid={`gantt-row-${chamber.id}`}
+                      onClick={() => onSelectChamber(chamber.id)}
+                      className="group flex w-full min-h-0 flex-1 flex-col justify-center gap-1.5 px-4 py-2 text-left outline-none hover:bg-brand-50 focus-visible:bg-brand-50"
                     >
-                      {open ? "Show less" : `+${hidden} more tests`}
+                      <span className="flex items-baseline justify-between gap-2">
+                        <span className="text-[13px] font-semibold text-ink group-hover:text-brand-700">{chamber.name}</span>
+                        {stats.hasData && <span className="tabular text-[12px] font-semibold text-ink-2">{formatPct(stats.utilisation, 0)}</span>}
+                      </span>
+                      {stats.hasData ? (
+                        <span className="flex items-center gap-2">
+                          <span aria-hidden className="h-1.5 flex-1 overflow-hidden rounded-full bg-idle">
+                            <span className="block h-full rounded-full bg-occupied" style={{ width: `${Math.min(100, stats.utilisation ?? 0)}%` }} />
+                          </span>
+                          <span className="tabular whitespace-nowrap text-[11px] text-ink-3">
+                            {formatHours(stats.occupiedHours, "")} / {formatHours(stats.capacityHours)}
+                          </span>
+                        </span>
+                      ) : (
+                        <span className="text-[11px] text-ink-3">{range.end <= chamber.inServiceFrom ? "Not in service yet" : "No data for this range"}</span>
+                      )}
+                      {machineTime && <MachineTimeLine figures={machineTime.byChamber[chamber.id]} loading={machineTime.loading} />}
                     </button>
-                  )}
-                </div>
-              ))}
+                    {collapsible && (
+                      <button
+                        type="button"
+                        onClick={() => toggle(chamber.id)}
+                        aria-expanded={open}
+                        className="mx-4 mb-2 h-5 self-start rounded px-1.5 text-[11px] font-semibold text-brand-600 outline-none hover:bg-brand-50 focus-visible:ring-2 focus-visible:ring-brand-500"
+                      >
+                        {open ? "Show less" : `+${hidden} more tests`}
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
             </div>
 
             <div ref={track} onScroll={(e) => syncFrom(e.currentTarget)} className="no-scrollbar min-w-0 flex-1 overflow-x-auto overflow-y-hidden" data-testid="gantt-scroller">
               <div className="relative" style={{ width }}>
                 {/* Gridlines, weekend shading and the "now" line sit behind the bars. */}
+                <div aria-hidden className="pointer-events-none absolute inset-0">
+                  {laidOut.map(({ chamber }, i) =>
+                    active === chamber.id || i % 2 === 1 ? (
+                      <div key={chamber.id} className={`absolute inset-x-0 ${active === chamber.id ? "bg-brand-50" : "bg-[#eef1f6]"}`} style={{ top: tops[i], height: laidOut[i].height }} />
+                    ) : null,
+                  )}
+                </div>
                 <div aria-hidden className="pointer-events-none absolute inset-0">
                   {axis.columns.map((c) => (
                     <div key={c.key} className={`absolute inset-y-0 border-l border-line/70 first:border-l-0 ${c.muted ? "bg-surface-2/70" : ""}`} style={{ left: x(c.start), width: x(c.end) - x(c.start) }} />
@@ -265,30 +288,68 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
                   {nowX != null && <div className="absolute inset-y-0 z-10 border-l border-dashed border-ink-3" style={{ left: nowX }} />}
                 </div>
 
-                {laidOut.map(({ chamber, stats, lanes, height }) => (
-                  <div key={chamber.id} data-testid={`gantt-track-${chamber.id}`} className={`relative overflow-clip border-b border-line ${stats.hasData ? "" : "hatch-na"}`} style={{ height }}>
-                    {lanes.length === 0 && stats.hasData && (
-                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[11px] text-ink-3">No tests in this range</span>
-                    )}
-                    {lanes.map(({ item, lane }) => {
-                      const left = x(item.start);
-                      const w = Math.max(6, x(item.end) - left);
-                      const top = ROW_PAD + lane * LANE_H + (LANE_H - BAR_H) / 2;
-                      const clippedL = item.start < view.start;
-                      const clippedR = item.end > view.end;
-                      const radius = `${clippedL ? "rounded-l-none" : "rounded-l"} ${clippedR ? "rounded-r-none" : "rounded-r"}`;
+                {laidOut.map(({ chamber, stats, lanes, height }) => {
+                  return (
+                    <div key={chamber.id} {...hoverBand(chamber.id)} data-testid={`gantt-track-${chamber.id}`} className={`relative overflow-clip border-b border-line-strong ${stats.hasData ? "" : "hatch-na"}`} style={{ height }}>
+                      {lanes.length === 0 && stats.hasData && (
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[11px] text-ink-3">No tests in this range</span>
+                      )}
+                      {lanes.map(({ item, lane }) => {
+                        const left = x(item.start);
+                        const w = Math.max(6, x(item.end) - left);
+                        const top = ROW_PAD + lane * LANE_H + (LANE_H - BAR_H) / 2;
+                        const clippedL = item.start < view.start;
+                        const clippedR = item.end > view.end;
+                        const radius = `${clippedL ? "rounded-l-none" : "rounded-l"} ${clippedR ? "rounded-r-none" : "rounded-r"}`;
 
-                      if (item.kind === "downtime") {
-                        const e = item.event;
-                        const label = e.reason === "breakdown" ? "Breakdown" : e.reason === "calibration" ? "Calibration" : "Maintenance";
+                        if (item.kind === "downtime") {
+                          const e = item.event;
+                          const label = e.reason === "breakdown" ? "Breakdown" : e.reason === "calibration" ? "Calibration" : "Maintenance";
+                          const tooltip = (
+                            <TooltipBody
+                              title={`${label}${e.note ? ` – ${e.note}` : ""}`}
+                              subtitle={`${chamber.name}${e.scheduled ? " · scheduled" : ""}`}
+                              rows={[
+                                { label: "From", value: formatDateTime(e.start, now) },
+                                { label: "To", value: formatDateTime(e.end, now) },
+                                { label: "Duration", value: formatDuration((e.end - e.start) / HOUR_MS) },
+                              ]}
+                            />
+                          );
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              aria-label={`${chamber.name}: ${label}, ${formatDateTime(e.start, now)} to ${formatDateTime(e.end, now)}`}
+                              onClick={() => onSelectChamber(chamber.id)}
+                              onMouseMove={(ev) => tip.showAtPointer(ev, tooltip)}
+                              onMouseLeave={tip.hide}
+                              onFocus={(ev) => tip.showAtElement(ev.currentTarget, tooltip)}
+                              onBlur={tip.hide}
+                              className={`hatch-planned absolute flex items-center overflow-hidden text-left text-[12px] font-semibold shadow-[0_1px_2px_rgb(16_24_40/0.08)] ring-1 ring-inset outline-none hover:brightness-95 focus-visible:ring-2 focus-visible:ring-brand-500 ${radius} ${BAR.downtime.bar} ${BAR.downtime.text}`}
+                              style={{ left, width: w, top, height: BAR_H }}
+                            >
+                              {!clippedL && <span aria-hidden className={`absolute inset-y-0 left-0 w-[3px] ${BAR.downtime.accent}`} />}
+                              {w > 56 && <span className="relative truncate pl-3 pr-2">{label}</span>}
+                            </button>
+                          );
+                        }
+
+                        const t = item.test;
+                        const style = BAR[t.status];
+                        // Elapsed part of a running test, measured on screen so it always ends at the "now" line.
+                        const progressPx = t.status === "running" ? Math.min(w, Math.max(0, x(now) - left)) : 0;
                         const tooltip = (
                           <TooltipBody
-                            title={`${label}${e.note ? ` – ${e.note}` : ""}`}
-                            subtitle={`${chamber.name}${e.scheduled ? " · scheduled" : ""}`}
+                            title={t.testName}
+                            subtitle={chamber.name}
                             rows={[
-                              { label: "From", value: formatDateTime(e.start, now) },
-                              { label: "To", value: formatDateTime(e.end, now) },
-                              { label: "Duration", value: formatDuration((e.end - e.start) / HOUR_MS) },
+                              { label: "Status", value: <StatusChip status={t.status} /> },
+                              { label: "Part", value: `${t.partName} (${t.partNumber})` },
+                              { label: "Category", value: t.productCategory },
+                              { label: t.actualStart ? "Started" : "Planned start", value: formatDateTime(item.start, now) },
+                              { label: t.status === "completed" ? "Ended" : "Expected end", value: formatDateTime(item.end, now) },
+                              { label: "Duration", value: formatDuration((item.end - item.start) / HOUR_MS) },
                             ]}
                           />
                         );
@@ -296,64 +357,28 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
                           <button
                             key={item.id}
                             type="button"
-                            aria-label={`${chamber.name}: ${label}, ${formatDateTime(e.start, now)} to ${formatDateTime(e.end, now)}`}
-                            onClick={() => onSelectChamber(chamber.id)}
+                            data-testid={`gantt-bar-${t.id}`}
+                            aria-label={`${t.testName}, ${chamber.name}, ${style.label}, ${formatDateTime(item.start, now)} to ${formatDateTime(item.end, now)}`}
+                            onClick={() => {
+                              tip.hide();
+                              onSelectTest(t.id);
+                            }}
                             onMouseMove={(ev) => tip.showAtPointer(ev, tooltip)}
                             onMouseLeave={tip.hide}
                             onFocus={(ev) => tip.showAtElement(ev.currentTarget, tooltip)}
                             onBlur={tip.hide}
-                            className={`hatch-planned absolute flex items-center overflow-hidden text-left text-[12px] font-semibold shadow-[0_1px_2px_rgb(16_24_40/0.08)] ring-1 ring-inset outline-none hover:brightness-95 focus-visible:ring-2 focus-visible:ring-brand-500 ${radius} ${BAR.downtime.bar} ${BAR.downtime.text}`}
+                            className={`absolute flex items-center overflow-hidden text-left text-[12px] font-semibold shadow-[0_1px_2px_rgb(16_24_40/0.08)] ring-1 ring-inset outline-none transition-[filter] hover:brightness-95 focus-visible:ring-2 focus-visible:ring-brand-500 ${radius} ${style.bar} ${style.text}`}
                             style={{ left, width: w, top, height: BAR_H }}
                           >
-                            {!clippedL && <span aria-hidden className={`absolute inset-y-0 left-0 w-[3px] ${BAR.downtime.accent}`} />}
-                            {w > 56 && <span className="relative truncate pl-3 pr-2">{label}</span>}
+                            {progressPx > 0 && <span aria-hidden className="absolute inset-y-0 left-0 bg-[#a3c1f4]" style={{ width: progressPx }} />}
+                            {!clippedL && <span aria-hidden className={`absolute inset-y-0 left-0 w-[3px] ${style.accent}`} />}
+                            {w > 44 && <span className="relative truncate pl-3 pr-2">{t.testName}</span>}
                           </button>
                         );
-                      }
-
-                      const t = item.test;
-                      const style = BAR[t.status];
-                      // Elapsed part of a running test, measured on screen so it always ends at the "now" line.
-                      const progressPx = t.status === "running" ? Math.min(w, Math.max(0, x(now) - left)) : 0;
-                      const tooltip = (
-                        <TooltipBody
-                          title={t.testName}
-                          subtitle={chamber.name}
-                          rows={[
-                            { label: "Status", value: <StatusChip status={t.status} /> },
-                            { label: "Part", value: `${t.partName} (${t.partNumber})` },
-                            { label: "Category", value: t.productCategory },
-                            { label: t.actualStart ? "Started" : "Planned start", value: formatDateTime(item.start, now) },
-                            { label: t.status === "completed" ? "Ended" : "Expected end", value: formatDateTime(item.end, now) },
-                            { label: "Duration", value: formatDuration((item.end - item.start) / HOUR_MS) },
-                          ]}
-                        />
-                      );
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          data-testid={`gantt-bar-${t.id}`}
-                          aria-label={`${t.testName}, ${chamber.name}, ${style.label}, ${formatDateTime(item.start, now)} to ${formatDateTime(item.end, now)}`}
-                          onClick={() => {
-                            tip.hide();
-                            onSelectTest(t.id);
-                          }}
-                          onMouseMove={(ev) => tip.showAtPointer(ev, tooltip)}
-                          onMouseLeave={tip.hide}
-                          onFocus={(ev) => tip.showAtElement(ev.currentTarget, tooltip)}
-                          onBlur={tip.hide}
-                          className={`absolute flex items-center overflow-hidden text-left text-[12px] font-semibold shadow-[0_1px_2px_rgb(16_24_40/0.08)] ring-1 ring-inset outline-none transition-[filter] hover:brightness-95 focus-visible:ring-2 focus-visible:ring-brand-500 ${radius} ${style.bar} ${style.text}`}
-                          style={{ left, width: w, top, height: BAR_H }}
-                        >
-                          {progressPx > 0 && <span aria-hidden className="absolute inset-y-0 left-0 bg-[#a3c1f4]" style={{ width: progressPx }} />}
-                          {!clippedL && <span aria-hidden className={`absolute inset-y-0 left-0 w-[3px] ${style.accent}`} />}
-                          {w > 44 && <span className="relative truncate pl-3 pr-2">{t.testName}</span>}
-                        </button>
-                      );
-                    })}
-                  </div>
-                ))}
+                      })}
+                    </div>
+                  );
+                })}
               </div>
             </div>
           </div>

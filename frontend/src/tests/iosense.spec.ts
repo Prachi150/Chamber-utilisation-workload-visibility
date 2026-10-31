@@ -173,6 +173,19 @@ test("extending a range to a later end date updates runtime and downtime, asking
   expect(new Set(after.map((c) => (c.body as { startTime: string }).startTime))).toEqual(new Set(["2026-09-30T18:30:00.000Z", "2026-10-30T18:30:00.000Z"]));
 });
 
+test("each chamber is a band: pointing at its tests highlights its name too", async ({ page }) => {
+  await replayIOsense(page);
+  await openSignedIn(page, `${NOW}&range=currentMonth`);
+  const label = page.getByTestId("gantt-row-LGPLC_J1").locator("..");
+  await expect(label).not.toHaveAttribute("data-active");
+  await page.getByTestId("gantt-track-LGPLC_J1").locator('[data-testid^="gantt-bar-"]').first().hover();
+  await expect(label).toHaveAttribute("data-active", "true");
+  await expect(page.getByTestId("gantt-track-LGPLC_J1")).toHaveAttribute("data-active", "true");
+  await page.screenshot({ path: `${SHOTS}/28-chamber-bands.png` });
+  await page.getByTestId("gantt-track-LGPLC_K1").hover({ position: { x: 5, y: 5 } });
+  await expect(label).not.toHaveAttribute("data-active");
+});
+
 test("a big range loads only the dates on screen", async ({ page }) => {
   const { calls } = await replayIOsense(page);
   await openSignedIn(page, `${NOW}&range=previous3Months`);
