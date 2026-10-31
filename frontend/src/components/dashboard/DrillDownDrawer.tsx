@@ -6,8 +6,7 @@ import type { DowntimeEvent, LiveReadings, MachineTime, MachineTimeFigures, Test
 import { chamberWindowDetail, phaseOf, type Engine, type HeatmapRow } from "@/lib/utilisation/aggregate";
 import { displaySpan, HOUR_MS } from "@/lib/utilisation/intervals";
 import type { Bucket, Range } from "@/lib/utilisation/periods";
-import { formatAge, formatDateTime, formatDaysHours, formatDuration, formatHours, formatPct, formatReading, formatWhen } from "@/lib/format";
-import { STALE_READING_MS } from "./ChamberGantt";
+import { formatDateTime, formatDaysHours, formatDuration, formatHours, formatPct, formatReading, formatWhen } from "@/lib/format";
 import { Drawer } from "@/components/ui/Drawer";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Paginator } from "@/components/ui/Paginator";
@@ -116,14 +115,7 @@ export function DrillDownDrawer({ selection, engine, period, heatRows, machineTi
                   {reading.at != null && (
                     <Field
                       label="Readings taken"
-                      value={
-                        <span>
-                          {formatDateTime(reading.at, engine.now)}
-                          {engine.now - reading.at > STALE_READING_MS && (
-                            <span className="ml-1.5 text-[11px] font-medium text-[#a4471a]">· not live, {formatAge(reading.at, engine.now)} ago</span>
-                          )}
-                        </span>
-                      }
+                      value={formatDateTime(reading.at, engine.now)}
                       wide
                     />
                   )}

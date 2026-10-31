@@ -186,19 +186,17 @@ test("each chamber is a band: pointing at its tests highlights its name too", as
   await expect(label).not.toHaveAttribute("data-active");
 });
 
-test("each chamber shows its latest temperature and humidity, actual / set, and how old old readings are", async ({ page }) => {
+test("each chamber shows its latest temperature and humidity, actual / set, as on LG's Overview", async ({ page }) => {
   await replayIOsense(page);
   await openSignedIn(page, `${NOW}&range=currentMonth`);
   const readingsOf = (id: string) => page.getByTestId(`gantt-row-${id}`).getByTestId("chamber-readings");
   // Chamber 01: as on LG's Overview card, read a minute ago.
   await expect(readingsOf("LGPLC_J1")).toHaveText("85.0/85.0 °C85.0/85.0 %");
-  await expect(page.getByTestId("gantt-row-LGPLC_J1").getByTestId("chamber-readings-age")).toHaveCount(0);
-  // Chamber 12 stopped reporting on 28 Oct: its values say so, in words.
+  // Chamber 12 stopped reporting on 28 Oct: its last values show as they are, like on LG's cards.
   await expect(readingsOf("LGPLC_A1")).toHaveText("60.0/60.0 °C0.0/90.0 %");
-  await expect(page.getByTestId("gantt-row-LGPLC_A1").getByTestId("chamber-readings-age")).toHaveText("Not live: last reading 2 days ago");
-  await expect(page.getByTestId("gantt-row-LGPLC_G1").getByTestId("chamber-readings-age")).toHaveText("Not live: last reading 7 days ago");
+  await expect(page.locator("#test-timeline")).not.toContainText(/not live|\bold\b|\bago\b/i);
   // Nothing in the chamber column is cut off, even "-25.0/-25.0 °C  100.0/0.0 %".
-  const cut = await page.locator('[data-testid="chamber-readings"], [data-testid="chamber-readings-age"]').evaluateAll((els) =>
+  const cut = await page.locator('[data-testid="chamber-readings"]').evaluateAll((els) =>
     els.filter((e) => e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > e.closest("button")!.getBoundingClientRect().right - 8).map((e) => e.textContent),
   );
   expect(cut).toEqual([]);
@@ -212,7 +210,7 @@ test("each chamber shows its latest temperature and humidity, actual / set, and 
   await expect(now).toContainText("Temperature · actual / set85.0 °C / 85.0 °C");
   await expect(now).toContainText("Humidity · actual / set85.0 % / 85.0 %");
   await expect(now).toContainText("Readings taken31 Oct, 06:44");
-  await expect(now).not.toContainText("not live");
+  await expect(now).not.toContainText(/not live/i);
   await page.screenshot({ path: `${SHOTS}/29-right-now.png` });
 });
 
