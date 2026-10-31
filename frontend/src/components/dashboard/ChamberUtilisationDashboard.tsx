@@ -8,7 +8,6 @@ import { buildDashboardModel, chamberWindowDetail, createEngine } from "@/lib/ut
 import { ACTIVE_DEFINITION } from "@/lib/utilisation/definition";
 import { buildPeriod, type Range } from "@/lib/utilisation/periods";
 import { autoScale, type TimeScale } from "@/lib/timeline/scale";
-import { formatDateTime } from "@/lib/format";
 import { getDataSource, type ChamberDataSource } from "@/services/data-source";
 import { loadRuntimeConfig } from "@/lib/runtimeConfig";
 import { exportWorkloadWorkbook } from "@/services/exportWorkbook";
@@ -121,11 +120,6 @@ export function ChamberUtilisationDashboard() {
     // The page scrolls with the browser's own scrollbar; the timeline never scrolls inside itself.
     <div className="flex min-h-full flex-1 flex-col">
       <AppBar>
-        {now != null && (
-          <span className="hidden whitespace-nowrap text-xs text-white/60 md:inline">
-            Data as of <span className="tabular font-medium text-white/90">{formatDateTime(now, now)}</span>
-          </span>
-        )}
         <button type="button" onClick={exportExcel} disabled={!model || exporting} className={BAR_BUTTON}>
           {exporting ? <Loader2 size={13} className="animate-spin" /> : <FileSpreadsheet size={13} />} Export Excel
         </button>
@@ -260,7 +254,7 @@ function TimelineSkeleton() {
 const BAR_BUTTON =
   "inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded border border-white/20 px-2.5 text-[13px] font-medium text-white/90 outline-none transition-colors hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-white/60 disabled:opacity-50";
 
-/** Single page header: title on the left, timestamp and page actions on the right. */
+/** Single page header: title on the left, page actions on the right. */
 function AppBar({ children }: { children: React.ReactNode }) {
   return (
     <header className="bg-nav text-white">

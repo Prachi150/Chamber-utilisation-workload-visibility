@@ -34,7 +34,8 @@ const bars = (page: Page) => page.locator('[data-testid^="gantt-bar-"]');
 test("opens on the timeline: every chamber as a row, tests as bars, no console errors", async ({ page }) => {
   const errors = await open(page);
   await expect(page.getByRole("heading", { level: 1, name: "Chamber Utilisation" })).toBeVisible();
-  await expect(page.getByRole("banner")).not.toContainText("IOsense live"); // the dashboard sits inside IOsense: no source badge
+  // The dashboard sits inside IOsense: no source badge or timestamp in the header.
+  await expect(page.getByRole("banner")).not.toContainText(/IOsense live|Data as of/);
   await expect(page.locator('[data-testid^="gantt-row-"]')).toHaveCount(12);
   expect(await bars(page).count()).toBeGreaterThan(10);
   // Chamber label shows utilisation and occupied / capacity hours.
