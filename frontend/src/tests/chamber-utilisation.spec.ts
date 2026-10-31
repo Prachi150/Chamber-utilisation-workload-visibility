@@ -126,6 +126,11 @@ test("sideways scrollbar is pinned to the bottom of the window and moves header 
   await track.evaluate((el) => (el.scrollLeft = 1000));
   await expect.poll(() => hbar.evaluate((el) => el.scrollLeft)).toBe(1000);
   await page.screenshot({ path: `${SHOTS}/10-daily-scroll.png` });
+  // Swiping sideways past an edge never turns into the browser's Back gesture.
+  const overscroll = (el: Element) => getComputedStyle(el).overscrollBehaviorX;
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).overscrollBehaviorX)).toBe("none");
+  expect(await track.evaluate(overscroll)).toBe("none");
+  expect(await hbar.evaluate(overscroll)).toBe("none");
 });
 
 test("date range picker: presets apply in one click, custom range in two clicks + Apply", async ({ page }) => {

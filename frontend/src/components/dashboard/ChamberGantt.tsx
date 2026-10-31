@@ -271,7 +271,7 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
               })}
             </div>
 
-            <div ref={track} onScroll={(e) => syncFrom(e.currentTarget)} className="no-scrollbar min-w-0 flex-1 overflow-x-auto overflow-y-hidden" data-testid="gantt-scroller">
+            <div ref={track} onScroll={(e) => syncFrom(e.currentTarget)} className="no-scrollbar min-w-0 flex-1 overflow-x-auto overflow-y-hidden overscroll-x-none" data-testid="gantt-scroller">
               <div className="relative" style={{ width }}>
                 {/* Gridlines, weekend shading and the "now" line sit behind the bars. */}
                 <div aria-hidden className="pointer-events-none absolute inset-0">
@@ -387,7 +387,7 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
           {scrollsSideways && (
             <div className="sticky bottom-0 z-20 flex border-t border-line bg-surface">
               <div className="shrink-0 border-r border-line-strong bg-surface-2" style={{ width: LABEL_W }} />
-              <div ref={bar} onScroll={(e) => syncFrom(e.currentTarget)} className="scroll-thin min-w-0 flex-1 overflow-x-auto overflow-y-hidden" data-testid="gantt-hscroll">
+              <div ref={bar} onScroll={(e) => syncFrom(e.currentTarget)} className="scroll-thin min-w-0 flex-1 overflow-x-auto overflow-y-hidden overscroll-x-none" data-testid="gantt-hscroll">
                 <div style={{ width, height: 1 }} />
               </div>
             </div>

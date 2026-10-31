@@ -58,6 +58,8 @@ html,
 body {
   background: var(--color-page);
   color: var(--color-ink);
+  /* A sideways swipe past the edge of the page or timeline must not trigger the browser's Back gesture. */
+  overscroll-behavior-x: none;
 }
 
 body {
