@@ -1,7 +1,7 @@
 import { AuthRequiredError } from "../errors";
 import { getToken, iosenseError } from "./auth";
 import { ENDPOINTS, IOSENSE } from "./config";
-import type { RawTestLog } from "./adapter";
+import type { RawReading, RawTestLog } from "./adapter";
 import type { MachineTimeFigures } from "@/types/domain";
 
 /**
@@ -75,6 +75,12 @@ export async function fetchTestLogs(devID: string, from: number, to: number, sig
     for (const b of batch) rows.push(...(b.data ?? []));
   }
   return rows;
+}
+
+/** The latest reading of each of these sensors on one chamber. */
+export async function fetchLatestReadings(devID: string, sensors: readonly string[], signal?: AbortSignal): Promise<Record<string, RawReading>> {
+  const d = await put<{ devID?: string; data?: Record<string, RawReading> }>(ENDPOINTS.lastDP, { devID, sensors }, signal);
+  return d.data ?? {};
 }
 
 /** Runtime and downtime one chamber reported for exactly [from, to) – the figures on its IOsense page. */

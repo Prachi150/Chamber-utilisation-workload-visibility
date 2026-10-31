@@ -1,4 +1,4 @@
-import type { MachineTime, WorkloadDataset, WorkloadQuery } from "@/types/domain";
+import type { LiveReadings, MachineTime, WorkloadDataset, WorkloadQuery } from "@/types/domain";
 
 /**
  * Port that the workload provider implements. The dashboard only ever talks to this
@@ -28,5 +28,7 @@ export interface ChamberDataSource {
    * `asOf` defines "now" (which parts of the range are finished).
    * Throws AuthRequiredError like getWorkload; other failures become a note.
    */
+  /** Each chamber's latest set and actual temperature and humidity, when the source has them. */
+  getReadings?(options?: { signal?: AbortSignal }): Promise<LiveReadings>;
   getMachineTime?(window: WorkloadQuery, options?: { asOf?: number; signal?: AbortSignal; onProgress?: (partial: MachineTime) => void }): Promise<MachineTime>;
 }

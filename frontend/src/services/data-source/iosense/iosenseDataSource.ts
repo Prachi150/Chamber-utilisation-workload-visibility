@@ -1,11 +1,14 @@
-import type { MachineTime, MachineTimeFigures, WorkloadDataset } from "@/types/domain";
+import type { ChamberReadings, LiveReadings, MachineTime, MachineTimeFigures, WorkloadDataset } from "@/types/domain";
 import type { ChamberDataSource } from "../types";
 import { AuthRequiredError } from "../errors";
-import { CHAMBERS, IOSENSE } from "./config";
-import { toChamber, toTestRuns, type RawTestLog } from "./adapter";
-import { fetchRunDownTime, fetchTestLogs } from "./source";
+import { CHAMBER_SENSORS, CHAMBERS, IOSENSE } from "./config";
+import { toChamber, toReadings, toTestRuns, type RawTestLog } from "./adapter";
+import { fetchLatestReadings, fetchRunDownTime, fetchTestLogs } from "./source";
 import { clearToken, signIn, takeSsoFromUrl } from "./auth";
 import { keepRunDown, keptRunDown, runDownPieces } from "./runDownStore";
+
+/** Set and actual temperature and humidity, as on LG's Overview cards. */
+const READING_SENSORS = [CHAMBER_SENSORS.setTemperature, CHAMBER_SENSORS.actualTemperature, CHAMBER_SENSORS.setHumidity, CHAMBER_SENSORS.actualHumidity];
 
 /** Runtime/downtime requests in flight at once. IOsense computes each on request and is LG's production server. */
 const RUN_DOWN_AT_ONCE = 2;
@@ -60,6 +63,19 @@ export const iosenseLiveSource: ChamberDataSource = {
       coverage: { historyFrom: query.from, planningHorizon: query.to, byChamber },
       notices: [...notices, ...converted.notices],
     } satisfies WorkloadDataset;
+  },
+  async getReadings(options) {
+    const results = await Promise.allSettled(CHAMBERS.map((d) => fetchLatestReadings(d.devID, READING_SENSORS, options?.signal)));
+    const failures = results.filter((r): r is PromiseRejectedResult => r.status === "rejected").map((r) => r.reason);
+    const stop = failures.find((e) => e instanceof AuthRequiredError || (e instanceof DOMException && e.name === "AbortError"));
+    if (stop) throw stop;
+    const byChamber: Record<string, ChamberReadings | null> = {};
+    const failed: string[] = [];
+    results.forEach((r, i) => {
+      byChamber[CHAMBERS[i].devID] = r.status === "fulfilled" ? toReadings(r.value) : null;
+      if (r.status === "rejected") failed.push(CHAMBERS[i].name);
+    });
+    return { byChamber, note: failed.length ? `Temperature and humidity could not be loaded for ${failed.join(", ")}.` : undefined } satisfies LiveReadings;
   },
   async getMachineTime(window, options) {
     const byChamber: Record<string, MachineTimeFigures | null> = {};

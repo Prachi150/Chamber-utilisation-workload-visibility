@@ -186,6 +186,27 @@ test("each chamber is a band: pointing at its tests highlights its name too", as
   await expect(label).not.toHaveAttribute("data-active");
 });
 
+test("each chamber shows its latest temperature and humidity, actual / set, and how old old readings are", async ({ page }) => {
+  await replayIOsense(page);
+  await openSignedIn(page, `${NOW}&range=currentMonth`);
+  const readingsOf = (id: string) => page.getByTestId(`gantt-row-${id}`).getByTestId("chamber-readings");
+  // Chamber 01: as on LG's Overview card, read a minute ago.
+  await expect(readingsOf("LGPLC_J1")).toHaveText("85.0/85.0 °C85.0/85.0 %");
+  // Chamber 12 stopped reporting on 28 Oct: its values carry their age.
+  await expect(readingsOf("LGPLC_A1")).toContainText("60.0/60.0 °C");
+  await expect(readingsOf("LGPLC_A1")).toContainText("2 d old");
+  // Chamber 11 has no readings at all.
+  await expect(readingsOf("LGPLC_L1")).toHaveText("—/— °C—/— %");
+
+  await page.getByTestId("gantt-row-LGPLC_J1").click();
+  const now = page.getByRole("dialog").locator("section").filter({ has: page.getByRole("heading", { name: "Right now" }) });
+  await expect(now).toContainText("Time remaining");
+  await expect(now).toContainText("Temperature · actual / set85.0 °C / 85.0 °C");
+  await expect(now).toContainText("Humidity · actual / set85.0 % / 85.0 %");
+  await expect(now).toContainText("Readings taken31 Oct, 06:44");
+  await page.screenshot({ path: `${SHOTS}/29-right-now.png` });
+});
+
 test("a big range loads only the dates on screen", async ({ page }) => {
   const { calls } = await replayIOsense(page);
   await openSignedIn(page, `${NOW}&range=previous3Months`);
@@ -220,7 +241,7 @@ test("a chamber IOsense doesn't answer for shows no data, never 0%; an idle one 
   const failed = page.getByTestId("gantt-row-LGPLC_M1");
   await expect(failed).toContainText("Chamber 09");
   await expect(failed).toContainText("No data for this range");
-  await expect(failed).not.toContainText("%");
+  await expect(failed).not.toContainText(/Chamber 09\s*\d+%/); // no utilisation figure
   await expect(page.getByRole("note")).toContainText("Chamber 09 could not be loaded");
   await expect(page.getByRole("note")).toContainText("Runtime and downtime could not be loaded for Chamber 09: Internal server error.");
   const idle = page.getByTestId("gantt-row-LGPLC_N1"); // Chamber 08: IOsense has no tests for it

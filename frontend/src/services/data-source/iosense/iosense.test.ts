@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createEngine, chamberStats, type WorkloadFilters } from "@/lib/utilisation/aggregate";
-import { toTestRun, type RawTestLog } from "./adapter";
+import { toReadings, toTestRun, type RawTestLog } from "./adapter";
 import { formatDaysHours } from "@/lib/format";
 import { iosenseLiveSource } from "./iosenseDataSource";
 import { setToken } from "./auth";
 import { CHAMBERS } from "./config";
 import { AuthRequiredError } from "../errors";
 import { CALL_TIMEOUT_MS, RUN_DOWN_TIMEOUT_MS } from "./source";
-import { IDLE_CHAMBER, runDownTime, testLogsPage } from "@/tests/fixtures/testLogs";
+import { IDLE_CHAMBER, latestReadings, READINGS_AT, runDownTime, testLogsPage } from "@/tests/fixtures/testLogs";
 
 const NOW = Date.parse("2026-10-31T06:45:00Z");
 const row = (over: Partial<RawTestLog>): RawTestLog => ({
@@ -71,6 +71,7 @@ function stubIOsense(opts: { fail?: string[]; expired?: boolean; hang?: string[]
       if (opts.fail?.includes(body.devID)) return reply({ success: false, errors: ["Internal server error"] }, 500);
       // Never answers; gives up only when the request is aborted.
       if (opts.hang?.includes(body.devID)) return new Promise<Response>((_, reject) => init.signal!.addEventListener("abort", () => reject(init.signal!.reason)));
+      if (url.endsWith("/deviceData/lastDP")) return reply({ success: true, data: latestReadings(body) });
       const logs = url.match(/\/LGEC\/testLogs\/(\d+)\/(\d+)$/);
       return reply({ success: true, data: logs ? testLogsPage(body, Number(logs[1]), Number(logs[2])) : runDownTime(body) });
     }),
@@ -280,5 +281,32 @@ describe("IOsense runtime / downtime (LGEC/runTimeDownTime)", () => {
     expect(calls).toHaveLength(12 + 24 + 12);
     expect(calls.slice(-12).every((c) => c.body.startTime === "2026-10-30T18:30:00.000Z")).toBe(true);
     expect(formatDaysHours(twice.byChamber.LGPLC_A1!.downHours)).toBe("5 days 15 hrs");
+  });
+});
+
+describe("IOsense latest readings (deviceData/lastDP)", () => {
+  it("reads set and actual temperature and humidity (D0–D3) and when they were taken", () => {
+    const r = toReadings({
+      D0: { time: "2026-10-31T06:25:04.057Z", value: "85" },
+      D1: { time: "2026-10-31T06:25:04.057Z", value: "84.6" },
+      D2: { time: "2026-10-31T06:20:00.000Z", value: "85" },
+      D3: [],
+    });
+    expect(r).toEqual({ setTemp: 85, actualTemp: 84.6, setHumidity: 85, actualHumidity: null, at: Date.parse("2026-10-31T06:25:04.057Z") });
+    expect(toReadings({})).toEqual({ setTemp: null, actualTemp: null, setHumidity: null, actualHumidity: null, at: null });
+  });
+
+  it("asks each chamber for D0–D3 only; a chamber that fails is named", async () => {
+    const calls = stubIOsense({ fail: ["LGPLC_M1"] });
+    const r = await iosenseLiveSource.getReadings!();
+    expect(calls).toHaveLength(12);
+    for (const c of calls) {
+      expect(c.url).toBe("http://10.102.120.46:3002/api/account/deviceData/lastDP");
+      expect(c.body).toEqual({ devID: expect.any(String), sensors: ["D0", "D1", "D2", "D3"] });
+    }
+    expect(r.byChamber.LGPLC_J1).toEqual({ setTemp: 85, actualTemp: 85, setHumidity: 85, actualHumidity: 85, at: Date.parse(READINGS_AT) });
+    expect(r.byChamber.LGPLC_L1).toMatchObject({ actualTemp: null, at: null });
+    expect(r.byChamber.LGPLC_M1).toBeNull();
+    expect(r.note).toBe("Temperature and humidity could not be loaded for Chamber 09.");
   });
 });

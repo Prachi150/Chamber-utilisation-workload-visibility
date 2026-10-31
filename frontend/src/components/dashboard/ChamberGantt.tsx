@@ -1,13 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CalendarRange, Loader2 } from "lucide-react";
-import type { DowntimeEvent, MachineTime, MachineTimeFigures, TestRun } from "@/types/domain";
+import { CalendarRange, Droplets, Loader2, Thermometer } from "lucide-react";
+import type { ChamberReadings, DowntimeEvent, LiveReadings, MachineTime, MachineTimeFigures, TestRun } from "@/types/domain";
 import type { ChamberRow } from "@/lib/utilisation/aggregate";
 import { displaySpan, HOUR_MS } from "@/lib/utilisation/intervals";
 import type { Range } from "@/lib/utilisation/periods";
 import { alignToColumns, buildAxis, packLanes, type TimeScale } from "@/lib/timeline/scale";
-import { formatDateTime, formatDaysHours, formatDuration, formatHours, formatPct } from "@/lib/format";
+import { formatAge, formatDateTime, formatDaysHours, formatDuration, formatHours, formatPct, formatReading } from "@/lib/format";
 import { Card } from "@/components/ui/Card";
 import { SegmentedControl } from "@/components/ui/Controls";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -26,6 +26,8 @@ interface Props {
   itemsForWindow: (chamberId: string, w: Range) => { tests: TestRun[]; downtime: DowntimeEvent[] };
   /** Runtime/downtime each chamber reported for the selected range (IOsense); absent for sources without it. */
   machineTime?: MachineTime;
+  /** Each chamber's latest temperature and humidity. */
+  readings?: LiveReadings;
   busy?: boolean;
 }
 
@@ -38,6 +40,8 @@ const LABEL_MIN_H = 82;
 /** Rows show at most this many lanes of overlapping tests until expanded, so long ranges stay compact. */
 const MAX_LANES = 4;
 const TOGGLE_H = 26;
+/** The temperature/humidity line under the runtime line. */
+const READINGS_H = 18;
 
 /** Bar palette per status – light fills with dark text, like the plant's existing UI. */
 const BAR: Record<TestRun["status"] | "downtime", { bar: string; accent: string; text: string; label: string }> = {
@@ -57,7 +61,7 @@ const SCALE_OPTIONS: { value: TimeScale; label: string }[] = [
   { value: "month", label: "Monthly" },
 ];
 
-export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectTest, onSelectChamber, itemsForWindow, machineTime, busy }: Props) {
+export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectTest, onSelectChamber, itemsForWindow, machineTime, readings, busy }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const head = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLDivElement>(null);
@@ -131,11 +135,11 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
         const shownLanes = collapsible && !open ? MAX_LANES : laneCount;
         const lanes = packed.filter((l) => l.lane < shownLanes);
         const hidden = packed.length - lanes.length;
-        const labelH = (machineTime ? LABEL_MIN_H : 0) + (collapsible ? TOGGLE_H : 0);
+        const labelH = (machineTime ? LABEL_MIN_H : 0) + (readings ? READINGS_H : 0) + (collapsible ? TOGGLE_H : 0);
         const height = Math.max(shownLanes * LANE_H + ROW_PAD * 2, labelH);
         return { chamber, stats, lanes, height, collapsible, open, hidden };
       }),
-    [rows, msPerPx, itemsForWindow, view, machineTime, expanded],
+    [rows, msPerPx, itemsForWindow, view, machineTime, readings, expanded],
   );
 
   const anyBars = laidOut.some((r) => r.lanes.length > 0);
@@ -255,6 +259,7 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
                         <span className="text-[11px] text-ink-3">{range.end <= chamber.inServiceFrom ? "Not in service yet" : "No data for this range"}</span>
                       )}
                       {machineTime && <MachineTimeLine figures={machineTime.byChamber[chamber.id]} loading={machineTime.loading} />}
+                      {readings && <ReadingsLine readings={readings.byChamber[chamber.id]} now={now} />}
                     </button>
                     {collapsible && (
                       <button
@@ -402,6 +407,31 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
       )}
       {tip.node}
     </Card>
+  );
+}
+
+/** Readings older than this are shown with their age: the controller has stopped reporting. */
+export const STALE_READING_MS = 15 * 60_000;
+
+/** "🌡 85.0 / 85.0 °C  💧 85.0 / 85.0 %" – actual / set, as on LG's Overview; with its age when old. */
+function ReadingsLine({ readings, now }: { readings: ChamberReadings | null | undefined; now: number }) {
+  const stale = readings?.at != null && now - readings.at > STALE_READING_MS;
+  return (
+    <span
+      data-testid="chamber-readings"
+      className={`flex items-center gap-2.5 whitespace-nowrap text-[11px] ${stale ? "text-ink-3/80" : "text-ink-3"}`}
+      title={readings?.at != null ? `Actual / set, read ${formatDateTime(readings.at, now)}` : undefined}
+    >
+      <span className="inline-flex items-center gap-1">
+        <Thermometer size={12} aria-label="Temperature, actual / set" className="shrink-0" />
+        <b className={`tabular font-semibold ${stale ? "text-ink-3" : "text-ink-2"}`}>{formatReading(readings?.actualTemp)}</b>/{formatReading(readings?.setTemp)} °C
+      </span>
+      <span className="inline-flex items-center gap-1">
+        <Droplets size={12} aria-label="Humidity, actual / set" className="shrink-0" />
+        <b className={`tabular font-semibold ${stale ? "text-ink-3" : "text-ink-2"}`}>{formatReading(readings?.actualHumidity)}</b>/{formatReading(readings?.setHumidity)} %
+      </span>
+      {stale && <span className="ml-auto rounded bg-[#fdf0e8] px-1 text-[10px] font-medium text-[#a4471a]">{formatAge(readings!.at!, now)} old</span>}
+    </span>
   );
 }
 

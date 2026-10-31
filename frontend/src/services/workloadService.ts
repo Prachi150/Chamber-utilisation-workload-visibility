@@ -1,4 +1,4 @@
-import type { MachineTime, WorkloadDataset, WorkloadQuery } from "@/types/domain";
+import type { LiveReadings, MachineTime, WorkloadDataset, WorkloadQuery } from "@/types/domain";
 import { AuthRequiredError, getDataSource } from "./data-source";
 import type { Range } from "@/lib/utilisation/periods";
 import { alignToColumns } from "@/lib/timeline/scale";
@@ -40,6 +40,16 @@ export async function fetchMachineTime(
     if (e instanceof AuthRequiredError || (e instanceof DOMException && e.name === "AbortError")) throw e;
     const reason = e instanceof Error ? e.message : String(e);
     return { window, byChamber: {}, note: `Runtime and downtime could not be loaded: ${reason}` };
+  }
+}
+
+/** Each chamber's latest temperature and humidity. Failures other than sign-in become a note. */
+export async function fetchReadings(options: { signal?: AbortSignal } = {}): Promise<LiveReadings | undefined> {
+  try {
+    return await getDataSource().getReadings?.(options);
+  } catch (e) {
+    if (e instanceof AuthRequiredError || (e instanceof DOMException && e.name === "AbortError")) throw e;
+    return { byChamber: {}, note: `Temperature and humidity could not be loaded: ${e instanceof Error ? e.message : String(e)}` };
   }
 }
 

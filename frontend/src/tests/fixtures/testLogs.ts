@@ -154,3 +154,20 @@ export function runDownTime(body: { devID: string; startTime: string; endTime: s
   const seconds = (Date.parse(body.endTime) + 1 - Date.parse(body.startTime)) / 1000;
   return { runTime: (rate.runTime * seconds) / OCTOBER_S, downTime: (rate.downTime * seconds) / OCTOBER_S };
 }
+
+/**
+ * What deviceData/lastDP answers: each sensor's latest reading, as text ([] when it has none).
+ * As recorded on 31 Oct: Chamber 01 reports 85 °C / 85 % right now, Chamber 12 stopped reporting
+ * on 28 Oct, and Chamber 11 has no readings. Others: 39.8 / 40 °C, 59.5 / 60 %.
+ */
+export const READINGS_AT = "2026-10-31T01:14:00.000Z"; // 06:44 IST
+const READINGS: Record<string, { set: [number, number]; actual: [number, number]; time: string } | null> = {
+  LGPLC_J1: { set: [85, 85], actual: [85, 85], time: READINGS_AT },
+  LGPLC_A1: { set: [60, 90], actual: [60, 0], time: "2026-10-28T03:26:39.984Z" },
+  LGPLC_L1: null,
+};
+export function latestReadings(body: { devID: string; sensors: string[] }) {
+  const r = body.devID in READINGS ? READINGS[body.devID] : { set: [40, 60] as [number, number], actual: [39.8, 59.5] as [number, number], time: READINGS_AT };
+  const value: Record<string, string> = r ? { D0: String(r.set[0]), D1: String(r.actual[0]), D2: String(r.set[1]), D3: String(r.actual[1]) } : {};
+  return { devID: body.devID, data: Object.fromEntries(body.sensors.map((d) => [d, r && value[d] != null ? { time: r.time, value: value[d] } : []])) };
+}

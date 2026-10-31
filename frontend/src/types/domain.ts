@@ -114,6 +114,22 @@ export interface MachineTime {
   note?: string;
 }
 
+/** A chamber's latest set and actual climate, as its controller last reported it. */
+export interface ChamberReadings {
+  actualTemp: number | null;
+  setTemp: number | null;
+  actualHumidity: number | null;
+  setHumidity: number | null;
+  /** When the newest of these readings was taken; old when the controller stopped reporting. */
+  at: EpochMs | null;
+}
+
+export interface LiveReadings {
+  /** Per chamber id; null when the readings could not be loaded. */
+  byChamber: Record<string, ChamberReadings | null>;
+  note?: string;
+}
+
 export interface WorkloadQuery {
   from: EpochMs;
   to: EpochMs;

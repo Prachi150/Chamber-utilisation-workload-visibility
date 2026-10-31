@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { MachineTime, WorkloadDataset } from "@/types/domain";
+import type { LiveReadings, MachineTime, WorkloadDataset } from "@/types/domain";
 import type { Range } from "@/lib/utilisation/periods";
-import { fetchMachineTime, fetchWorkload } from "@/services/workloadService";
+import { fetchMachineTime, fetchReadings, fetchWorkload } from "@/services/workloadService";
 import { AuthRequiredError } from "@/services/data-source";
 
 /**
@@ -93,6 +93,21 @@ export function useWorkloadData<P extends Range>(period: P | null, asOf: number 
     return () => ac.abort();
   }, [start, end, asOf, attempt]);
 
+  // Latest temperature and humidity: about now, not the range, so loaded on open, sign-in and Refresh only.
+  const [readings, setReadings] = useState<LiveReadings | undefined>(undefined);
+  useEffect(() => {
+    if (asOf == null) return;
+    const ac = new AbortController();
+    fetchReadings({ signal: ac.signal })
+      .then((r) => {
+        if (!ac.signal.aborted) setReadings(r);
+      })
+      .catch(() => {
+        /* Not signed in yet, or cancelled: the workload load handles sign-in, then retries. */
+      });
+    return () => ac.abort();
+  }, [asOf, attempt]);
+
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
   const data = loaded?.data ?? null;
   // The current period object once its own data is in (picks up granularity changes); else the one the data was loaded for.
@@ -103,6 +118,7 @@ export function useWorkloadData<P extends Range>(period: P | null, asOf: number 
     loadedPeriod,
     /** Runtime/downtime for the period on screen. */
     machineTime: loadedPeriod ? machine[keyOf(loadedPeriod)] : undefined,
+    readings,
     status,
     error,
     isInitialLoad: status === "loading" && data == null,

@@ -2,11 +2,12 @@
 
 import { useState, type ReactNode } from "react";
 import { ExternalLink } from "lucide-react";
-import type { DowntimeEvent, MachineTime, MachineTimeFigures, TestRun } from "@/types/domain";
+import type { DowntimeEvent, LiveReadings, MachineTime, MachineTimeFigures, TestRun } from "@/types/domain";
 import { chamberWindowDetail, phaseOf, type Engine, type HeatmapRow } from "@/lib/utilisation/aggregate";
 import { displaySpan, HOUR_MS } from "@/lib/utilisation/intervals";
 import type { Bucket, Range } from "@/lib/utilisation/periods";
-import { formatDateTime, formatDaysHours, formatDuration, formatHours, formatPct, formatWhen } from "@/lib/format";
+import { formatAge, formatDateTime, formatDaysHours, formatDuration, formatHours, formatPct, formatReading, formatWhen } from "@/lib/format";
+import { STALE_READING_MS } from "./ChamberGantt";
 import { Drawer } from "@/components/ui/Drawer";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Paginator } from "@/components/ui/Paginator";
@@ -30,12 +31,14 @@ interface Props {
   heatRows: HeatmapRow[];
   /** Runtime/downtime the chambers reported for the selected range (IOsense); replaces our own downtime figure. */
   machineTime?: MachineTime;
+  /** Each chamber's latest temperature and humidity. */
+  readings?: LiveReadings;
   navigation?: DashboardNavigation;
   onClose: () => void;
   onSelect: (s: DrillSelection) => void;
 }
 
-export function DrillDownDrawer({ selection, engine, period, heatRows, machineTime, navigation, onClose, onSelect }: Props) {
+export function DrillDownDrawer({ selection, engine, period, heatRows, machineTime, readings, navigation, onClose, onSelect }: Props) {
   if (!selection) return null;
   if (selection.kind === "test") {
     const test = engine.dataset.tests.find((t) => t.id === selection.testId);
@@ -62,6 +65,7 @@ export function DrillDownDrawer({ selection, engine, period, heatRows, machineTi
   // "Right now" and the next booking need data around today, which is loaded only for ranges that reach it.
   const { historyFrom, planningHorizon } = engine.dataset.coverage;
   const coversNow = historyFrom <= engine.now && engine.now < planningHorizon;
+  const reading = readings?.byChamber[chamber.id];
 
   return (
     <Drawer
@@ -72,33 +76,59 @@ export function DrillDownDrawer({ selection, engine, period, heatRows, machineTi
       footer={navigation?.openChamberDetail ? <HandOff label="Open Chamber Detail" onClick={() => navigation.openChamberDetail!(chamber.id)} /> : undefined}
     >
       <div className="space-y-5">
-        {coversNow && (
-          <Section title="Chamber">
+        {(coversNow || reading) && (
+          <Section title="Right now">
             <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
               {chamber.model && <Field label="Type" value={chamber.model} />}
               {chamber.volumeM3 != null && <Field label="Volume" value={`${chamber.volumeM3} m³`} />}
               {chamber.supportedTestTypes && <Field label="Supported tests" value={chamber.supportedTestTypes.join(", ")} wide />}
-              <Field
-                label="Right now"
-                value={
-                  <span className="flex items-center gap-2">
-                    <StatusChip status={live.state} />
-                    {live.state === "running" && (
-                      <span className="truncate">
-                        {live.currentTest?.testName}
-                        {live.runningCount > 1 && <span className="text-ink-3"> +{live.runningCount - 1} more</span>}
-                      </span>
-                    )}
-                    {live.state === "down" && <span className="truncate">{live.currentDowntime?.note}</span>}
-                  </span>
-                }
-                wide
-              />
-              <Field
-                label="Next available"
-                value={live.state === "idle" ? "Available now" : formatWhen(live.busyUntil, engine.now)}
-              />
-              <Field label="Next booking" value={live.nextTest ? formatWhen(live.nextTest.plannedStart, engine.now) : "No tests scheduled"} />
+              {coversNow && (
+                <Field
+                  label="Status"
+                  value={
+                    <span className="flex items-center gap-2">
+                      <StatusChip status={live.state} />
+                      {live.state === "running" && (
+                        <span className="truncate">
+                          {live.currentTest?.testName}
+                          {live.runningCount > 1 && <span className="text-ink-3"> +{live.runningCount - 1} more</span>}
+                        </span>
+                      )}
+                      {live.state === "down" && <span className="truncate">{live.currentDowntime?.note}</span>}
+                    </span>
+                  }
+                  wide
+                />
+              )}
+              {coversNow && live.state === "running" && live.busyUntil != null && (
+                <Field label="Time remaining" value={formatDuration((live.busyUntil - engine.now) / HOUR_MS)} />
+              )}
+              {coversNow && (
+                <Field label="Next available" value={live.state === "idle" ? "Available now" : formatWhen(live.busyUntil, engine.now)} />
+              )}
+              {coversNow && (
+                <Field label="Next booking" value={live.nextTest ? formatWhen(live.nextTest.plannedStart, engine.now) : "No tests scheduled"} />
+              )}
+              {reading && (
+                <>
+                  <Field label="Temperature · actual / set" value={`${formatReading(reading.actualTemp)} °C / ${formatReading(reading.setTemp)} °C`} />
+                  <Field label="Humidity · actual / set" value={`${formatReading(reading.actualHumidity)} % / ${formatReading(reading.setHumidity)} %`} />
+                  {reading.at != null && (
+                    <Field
+                      label="Readings taken"
+                      value={
+                        <span>
+                          {formatDateTime(reading.at, engine.now)}
+                          {engine.now - reading.at > STALE_READING_MS && (
+                            <span className="ml-1.5 rounded bg-[#fdf0e8] px-1 text-[11px] font-medium text-[#a4471a]">{formatAge(reading.at, engine.now)} old</span>
+                          )}
+                        </span>
+                      }
+                      wide
+                    />
+                  )}
+                </>
+              )}
             </dl>
           </Section>
         )}

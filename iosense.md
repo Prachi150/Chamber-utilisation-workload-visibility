@@ -16,13 +16,13 @@ Read-only. Headers on every call: `Authorization: Bearer <session>`, `organisati
 |---|---|---|
 | `GET /api/retrieve-sso-token/{ssoToken}` | Sign-in | Returns `{success, token: "Bearer eyJ…"}`. The session token is kept in `sessionStorage` only. |
 | `PUT /api/account/LGEC/testLogs/{page}/{limit}` | Every test run on the timeline | Body `{startTime, endTime, devID, search: {}}` (ISO). Returns runs **overlapping** the window, with `totalCount` for paging. One call per chamber; page size 100. |
+| `PUT /api/account/deviceData/lastDP` | Latest temperature and humidity per chamber | Body `{devID, sensors: ["D0", "D1", "D2", "D3"]}` → `{devID, data: {D0: {time, value}, …}}`. Values are text; a sensor without readings is `[]`. A chamber whose controller stopped reporting still returns its last values (31 Oct: Chamber 12's were from 28 Oct, Chamber 11's from January), so the dashboard shows the age of readings older than 15 min. Loaded on open, sign-in and Refresh. |
 | `PUT /api/account/LGEC/runTimeDownTime` | Runtime and Downtime per chamber | Body as above, for exactly the selected date range. LG sends an inclusive end (`…T18:29:59.999Z` = 23:59:59.999 IST), and so do we. Returns `{runTime, downTime}` in **seconds**. Shown as LG shows it: whole hours, rounded down. |
 
 **Never call:** `PUT /api/account/LGEC/updateTestLogs`. It is a write call; it appears in the recordings because the LG UI saved a test while they were captured.
 
 Recorded but **not used**:
 
-- `deviceData/lastDP`: live set and actual temperature and humidity (see the sensor map).
 - `devices`, `devices/1/20`: device list and sensor names.
 - `userEntity/fetch`, `notif/all`.
 
@@ -69,7 +69,7 @@ All 12 devices of type "Environmental Chamber Test Machine" (from `GET /api/acco
 | D35 | MachinewithoutLog | D33 | Status |
 | D36–D40 | Extra (unused) | D34 | Inspector |
 
-The timeline does not need these, because `LGEC/testLogs` returns named fields. They are in `config.ts` (`CHAMBER_SENSORS`) for live readings later.
+The timeline does not need these, because `LGEC/testLogs` returns named fields. D0–D3 (set/actual temperature and humidity) are read with `deviceData/lastDP`. LG's Overview cards take Test Name, Start Time and Time Remaining from D27/D30/D32, which are empty on these controllers (hence "N/A" there); the dashboard's "Time remaining" comes from the test logs instead: until the chamber's running tests end.
 
 ## Interpretation rules (`adapter.ts`)
 

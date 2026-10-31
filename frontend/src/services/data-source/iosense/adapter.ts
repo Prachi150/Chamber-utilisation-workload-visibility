@@ -1,4 +1,4 @@
-import type { Chamber, TestRun, TestStatus } from "@/types/domain";
+import type { Chamber, ChamberReadings, TestRun, TestStatus } from "@/types/domain";
 import type { ChamberDevice } from "./config";
 
 /** A row of PUT /api/account/LGEC/testLogs/{page}/{limit}, as returned by IOsense. */
@@ -41,6 +41,26 @@ const epoch = (v: unknown) => {
   const t = typeof v === "string" ? Date.parse(v) : NaN;
   return Number.isFinite(t) && t > 1e11 ? t : null;
 };
+
+/** One sensor's latest reading from deviceData/lastDP: {time, value} or [] when it has none. */
+export type RawReading = { time?: string; value?: unknown } | unknown[] | null | undefined;
+
+/** Set and actual temperature and humidity (D0–D3), and when the newest of them was taken. */
+export function toReadings(raw: Record<string, RawReading>): ChamberReadings {
+  const point = (sensor: string) => {
+    const r = raw[sensor];
+    return r && !Array.isArray(r) ? { value: num(r.value), at: epoch(r.time) } : { value: null, at: null };
+  };
+  const [setTemp, actualTemp, setHumidity, actualHumidity] = ["D0", "D1", "D2", "D3"].map(point);
+  const times = [setTemp, actualTemp, setHumidity, actualHumidity].map((p) => p.at).filter((t): t is number => t != null);
+  return {
+    setTemp: setTemp.value,
+    actualTemp: actualTemp.value,
+    setHumidity: setHumidity.value,
+    actualHumidity: actualHumidity.value,
+    at: times.length ? Math.max(...times) : null,
+  };
+}
 
 export function toChamber(device: ChamberDevice): Chamber {
   // Every chamber has the same device type, so it is not repeated as a model here.

@@ -95,7 +95,8 @@ export function ChamberUtilisationDashboard({ navigation }: Props) {
   }, [workload.data]);
 
   const machineTime = workload.machineTime;
-  const notices = [...(workload.data?.notices ?? []), ...(machineTime?.note ? [machineTime.note] : [])];
+  const readings = workload.readings;
+  const notices = [...(workload.data?.notices ?? []), ...(machineTime?.note ? [machineTime.note] : []), ...(readings?.note ? [readings.note] : [])];
 
   const busy = workload.isRefreshing;
   const now = clock.now;
@@ -219,6 +220,7 @@ export function ChamberUtilisationDashboard({ navigation }: Props) {
                 onSelectChamber={selectChamber}
                 itemsForWindow={itemsForWindow}
                 machineTime={machineTime}
+                readings={readings}
                 busy={busy}
               />
             </div>
@@ -230,6 +232,7 @@ export function ChamberUtilisationDashboard({ navigation }: Props) {
                 period={shown}
                 heatRows={model.heatmap.rows}
                 machineTime={machineTime}
+                readings={readings}
                 navigation={navigation}
                 onClose={closeDrawer}
                 onSelect={setSelection}

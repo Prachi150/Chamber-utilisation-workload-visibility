@@ -39,6 +39,11 @@ export const ENDPOINTS = {
    * Downtime cards on the chamber page. endTime is inclusive (…23:59:59.999), as the LG web app sends it.
    */
   runTimeDownTime: "/api/account/LGEC/runTimeDownTime",
+  /**
+   * PUT {devID, sensors: ["D0", …]} → {devID, data: {D0: {time, value}, …}}: each sensor's latest
+   * reading (value as text; [] when the sensor has none). A read, despite the PUT.
+   */
+  lastDP: "/api/account/deviceData/lastDP",
 } as const;
 
 /**
