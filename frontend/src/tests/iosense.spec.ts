@@ -36,7 +36,7 @@ test("asks for an SSO token, exchanges it, then loads every chamber with paging"
   await page.getByLabel("SSO token").fill(GOOD_SSO);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(rows(page)).toHaveCount(12);
-  await expect(page.getByTestId("source-badge")).toContainText("IOsense live");
+  await expect(page.getByTestId("gantt-row-LGPLC_J1")).toContainText("Chamber 01");
 
   // All 12 chambers, in the Overview's order and names.
   const names = await rows(page).evaluateAll((els) => els.map((e) => e.querySelector("span span")?.textContent));
@@ -361,7 +361,7 @@ test.describe("LG package", () => {
     await page.getByLabel("SSO token").fill(GOOD_SSO);
     await page.getByRole("button", { name: "Sign in" }).click();
     await expect(rows(page)).toHaveCount(12);
-    await expect(page.getByTestId("source-badge")).toContainText("IOsense live");
+    await expect(page.getByTestId("gantt-row-LGPLC_J1")).toContainText("Chamber 01");
     await expect(page.getByTestId("gantt-row-LGPLC_A1")).toContainText("Downtime 5d 15h");
     await page.screenshot({ path: `${SHOTS}/24-lg-package-live.png`, fullPage: true });
   });

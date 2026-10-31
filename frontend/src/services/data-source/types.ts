@@ -5,8 +5,6 @@ import type { LiveReadings, MachineTime, WorkloadDataset, WorkloadQuery } from "
  * interface; today the one implementation is the live IOsense API.
  */
 export interface ChamberDataSource {
-  /** Short name for the header badge. */
-  readonly label: string;
   /** Present when the source needs the user to sign in. */
   readonly auth?: {
     signIn(token: string): Promise<void>;

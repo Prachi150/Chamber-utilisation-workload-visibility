@@ -120,7 +120,7 @@ export function ChamberUtilisationDashboard() {
   return (
     // The page scrolls with the browser's own scrollbar; the timeline never scrolls inside itself.
     <div className="flex min-h-full flex-1 flex-col">
-      <AppBar source={source}>
+      <AppBar>
         {now != null && (
           <span className="hidden whitespace-nowrap text-xs text-white/60 md:inline">
             Data as of <span className="tabular font-medium text-white/90">{formatDateTime(now, now)}</span>
@@ -260,22 +260,15 @@ function TimelineSkeleton() {
 const BAR_BUTTON =
   "inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded border border-white/20 px-2.5 text-[13px] font-medium text-white/90 outline-none transition-colors hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-white/60 disabled:opacity-50";
 
-/** Single page header: title on the left, data source, timestamp and page actions on the right. */
-function AppBar({ source, children }: { source: ChamberDataSource | null; children: React.ReactNode }) {
+/** Single page header: title on the left, timestamp and page actions on the right. */
+function AppBar({ children }: { children: React.ReactNode }) {
   return (
     <header className="bg-nav text-white">
       <div className="mx-auto flex min-h-14 w-full max-w-[1720px] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2 lg:px-6">
         <div className="flex min-w-0 items-baseline gap-3">
           <h1 className="whitespace-nowrap text-[17px] font-semibold tracking-tight">Chamber Utilisation</h1>
         </div>
-        <div className="flex items-center gap-2.5">
-          {source && (
-            <span data-testid="source-badge" className="hidden shrink-0 items-center gap-1.5 rounded border border-white/25 bg-white/10 px-2 py-0.5 text-[11px] font-medium text-white/85 sm:inline-flex">
-              <span aria-hidden className="size-1.5 rounded-full bg-[#4ade80]" /> {source.label}
-            </span>
-          )}
-          {children}
-        </div>
+        <div className="flex items-center gap-2.5">{children}</div>
       </div>
     </header>
   );

@@ -23,7 +23,6 @@ function failureNote(failed: { index: number; reason: string }[]): string | unde
 
 /** Calls the IOsense API from the browser. Needs an SSO sign-in and the LG network. */
 export const iosenseLiveSource: ChamberDataSource = {
-  label: "IOsense live",
   auth: {
     signIn,
     signOut: clearToken,
