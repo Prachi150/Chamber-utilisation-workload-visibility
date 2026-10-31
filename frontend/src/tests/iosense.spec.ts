@@ -220,7 +220,7 @@ test("the ↗ by a chamber's name opens its IOsense page in a new tab; the rest 
   await openSignedIn(page, `${NOW}&range=currentMonth`);
   const link = page.getByTestId("chamber-page-LGPLC_M1");
   await expect(link).toHaveAttribute("href", "http://10.102.120.46/devices/lg_env_chmbr_tst?devID=LGPLC_M1");
-  await expect(link).toHaveAccessibleName("Open Chamber 09 in IOsense");
+  await expect(link).toHaveAccessibleName("Open Chamber 09");
   const [chamberPage] = await Promise.all([page.waitForEvent("popup"), link.click()]);
   await expect(chamberPage).toHaveURL("http://10.102.120.46/devices/lg_env_chmbr_tst?devID=LGPLC_M1");
   await expect(page.getByRole("dialog")).toBeHidden(); // the link does not also open the panel
@@ -236,7 +236,7 @@ test("without a chamber page address in the settings, no IOsense links are shown
   await openSignedIn(page, `${NOW}&range=currentMonth`);
   await expect(page.locator('[data-testid^="chamber-page-"]')).toHaveCount(0);
   await page.getByTestId("gantt-row-LGPLC_J1").click();
-  await expect(page.getByRole("dialog").getByRole("link", { name: /in IOsense/ })).toHaveCount(0);
+  await expect(page.getByRole("dialog").getByRole("link", { name: /^Open Chamber/ })).toHaveCount(0);
 });
 
 test("a big range loads only the dates on screen", async ({ page }) => {

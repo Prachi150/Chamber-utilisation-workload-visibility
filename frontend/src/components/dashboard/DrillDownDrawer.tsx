@@ -36,10 +36,10 @@ interface Props {
 
 export function DrillDownDrawer({ selection, engine, period, heatRows, machineTime, readings, chamberUrl, onClose, onSelect }: Props) {
   if (!selection) return null;
-  // "Open Chamber 09 in IOsense ↗" – only when chamber pages are configured.
+  // "Open Chamber 09 ↗" – only when chamber pages are configured.
   const handOff = (chamberId: string | undefined) => {
     const href = chamberId ? chamberUrl?.(chamberId) : null;
-    return href ? <HandOff href={href} label={`Open ${engine.byId.get(chamberId!)?.chamber.name ?? "chamber"} in IOsense`} /> : undefined;
+    return href ? <HandOff href={href} label={`Open ${engine.byId.get(chamberId!)?.chamber.name ?? "chamber"}`} /> : undefined;
   };
   if (selection.kind === "test") {
     const test = engine.dataset.tests.find((t) => t.id === selection.testId);
@@ -316,7 +316,7 @@ function DowntimeItem({ event, now }: { event: DowntimeEvent; now: number }) {
   );
 }
 
-/** Opens the chamber's IOsense page in a new tab. */
+/** Opens the chamber's own page in a new tab. */
 function HandOff({ label, href }: { label: string; href: string }) {
   return (
     <div className="flex justify-end">

@@ -255,8 +255,8 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
                               href={chamberUrl(chamber.id)!}
                               target="_blank"
                               rel="noopener noreferrer"
-                              aria-label={`Open ${chamber.name} in IOsense`}
-                              title={`Open ${chamber.name} in IOsense`}
+                              aria-label={`Open ${chamber.name}`}
+                              title={`Open ${chamber.name}`}
                               data-testid={`chamber-page-${chamber.id}`}
                               className="pointer-events-auto inline-flex size-5 items-center justify-center rounded text-ink-3 outline-none hover:bg-brand-100 hover:text-brand-700 focus-visible:ring-2 focus-visible:ring-brand-500"
                             >
