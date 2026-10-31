@@ -47,11 +47,11 @@ test("asks for an SSO token, exchanges it, then loads every chamber with paging"
   expect(new Set(logCalls.map((c) => (c.body as { devID: string }).devID)).size).toBe(12);
   expect(logCalls.some((c) => c.path.endsWith("/testLogs/2/100"))).toBe(true);
   // Runtime/downtime asked for exactly LG's "This Month" window, per chamber.
-  const runCalls = calls.filter((c) => c.path.endsWith("/LGEC/runTimeDownTime"));
-  expect(runCalls).toHaveLength(12);
-  for (const c of runCalls) expect(c.body).toMatchObject({ startTime: "2026-09-30T18:30:00.000Z", endTime: "2026-10-31T18:29:59.999Z", search: {} });
   await expect(page.getByTestId("gantt-row-LGPLC_J1")).toContainText("Runtime 4d 4h");
   await expect(page.getByTestId("gantt-row-LGPLC_A1")).toContainText("Downtime 5d 15h");
+  const runCalls = () => calls.filter((c) => c.path.endsWith("/LGEC/runTimeDownTime"));
+  await expect.poll(() => runCalls().length).toBe(12);
+  for (const c of runCalls()) expect(c.body).toMatchObject({ startTime: "2026-09-30T18:30:00.000Z", endTime: "2026-10-31T18:29:59.999Z", search: {} });
   expect(calls.some((c) => /update/i.test(c.path))).toBe(false);
   // Filters use LG's own wording.
   await expect(page.getByLabel("Test type").locator("option")).toContainText(["All test types", "MP", "Reliability"]);
@@ -125,6 +125,19 @@ test("a chamber running many tests at once shows four rows of them until expande
   await expect(track.locator('[data-testid^="gantt-bar-"]')).toHaveCount(collapsed);
 });
 
+test("the timeline shows as soon as the tests are in; runtime and downtime follow, four chambers at a time", async ({ page }) => {
+  const replay = await replayIOsense(page);
+  replay.slowRunDown(1200);
+  await openSignedIn(page, `${NOW}&range=currentMonth`);
+  // Tests are on screen while runtime/downtime is still on its way.
+  await expect(page.locator('[data-testid^="gantt-bar-"]').first()).toBeVisible();
+  await expect(page.getByTestId("gantt-row-LGPLC_C1")).toContainText("Runtime …");
+  await page.screenshot({ path: `${SHOTS}/27-runtime-on-its-way.png` });
+  await expect(page.getByTestId("gantt-row-LGPLC_A1")).toContainText("Downtime 5d 15h", { timeout: 15_000 });
+  await expect(page.getByTestId("gantt-row-LGPLC_C1")).toContainText("Runtime 0h", { timeout: 15_000 });
+  expect(replay.mostRunDownAtOnce()).toBe(4);
+});
+
 test("a big range loads only the dates on screen", async ({ page }) => {
   const { calls } = await replayIOsense(page);
   await openSignedIn(page, `${NOW}&range=previous3Months`);
@@ -161,7 +174,7 @@ test("a chamber IOsense doesn't answer for shows no data, never 0%; an idle one 
   await expect(failed).toContainText("No data for this range");
   await expect(failed).not.toContainText("%");
   await expect(page.getByRole("note")).toContainText("Chamber 09 could not be loaded");
-  await expect(page.getByRole("note")).toContainText("Runtime and downtime could not be loaded for Chamber 09.");
+  await expect(page.getByRole("note")).toContainText("Runtime and downtime could not be loaded for Chamber 09: Internal server error.");
   const idle = page.getByTestId("gantt-row-LGPLC_N1"); // Chamber 08: IOsense has no tests for it
   await expect(idle).toContainText(/% *0 \/ 744 h/);
 });

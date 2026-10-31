@@ -77,11 +77,12 @@ export function ChamberUtilisationDashboard({ navigation }: Props) {
     },
     [source, retry],
   );
-  // Moves the clock to now and always reloads, even within the same minute.
+  // Moves the clock to now and always reloads from the source, even within the same minute.
   const refresh = useCallback(() => {
+    source?.clearCache?.();
     clock.refresh();
     retry();
-  }, [clock, retry]);
+  }, [source, clock, retry]);
   const signOut = useCallback(() => {
     source?.auth?.signOut();
     retry();
@@ -94,7 +95,8 @@ export function ChamberUtilisationDashboard({ navigation }: Props) {
     return { testTypes: uniq(tests.map((t) => t.testType)), categories: uniq(tests.map((t) => t.productCategory)) };
   }, [workload.data]);
 
-  const notices = [...(workload.data?.notices ?? []), ...(workload.data?.machineTime?.note ? [workload.data.machineTime.note] : [])];
+  const machineTime = workload.machineTime;
+  const notices = [...(workload.data?.notices ?? []), ...(machineTime?.note ? [machineTime.note] : [])];
 
   const busy = workload.isRefreshing;
   const now = clock.now;
@@ -106,7 +108,7 @@ export function ChamberUtilisationDashboard({ navigation }: Props) {
     setExporting(true);
     setExportError(null);
     try {
-      await exportWorkloadWorkbook({ rows: model.chamberRows, period: shown, filters, definition: ACTIVE_DEFINITION, now, machineTime: workload.data?.machineTime });
+      await exportWorkloadWorkbook({ rows: model.chamberRows, period: shown, filters, definition: ACTIVE_DEFINITION, now, machineTime });
     } catch (e) {
       setExportError(e instanceof Error ? e.message : "Export failed.");
     } finally {
@@ -217,7 +219,7 @@ export function ChamberUtilisationDashboard({ navigation }: Props) {
                 onSelectTest={selectTest}
                 onSelectChamber={selectChamber}
                 itemsForWindow={itemsForWindow}
-                machineTime={workload.data?.machineTime}
+                machineTime={machineTime}
                 busy={busy}
               />
             </div>
@@ -228,7 +230,7 @@ export function ChamberUtilisationDashboard({ navigation }: Props) {
                 engine={engine}
                 period={shown}
                 heatRows={model.heatmap.rows}
-                machineTime={workload.data?.machineTime}
+                machineTime={machineTime}
                 navigation={navigation}
                 onClose={closeDrawer}
                 onSelect={setSelection}

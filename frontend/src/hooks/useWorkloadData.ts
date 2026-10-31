@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { WorkloadDataset } from "@/types/domain";
+import type { MachineTime, WorkloadDataset } from "@/types/domain";
 import type { Range } from "@/lib/utilisation/periods";
-import { fetchWorkloadForPeriod } from "@/services/workloadService";
+import { fetchMachineTime, fetchWorkload } from "@/services/workloadService";
 import { AuthRequiredError } from "@/services/data-source";
 
 /**
@@ -30,13 +30,18 @@ export function useReferenceClock(ready: boolean) {
 
 type Status = "idle" | "loading" | "ready" | "error" | "signin";
 
+const keyOf = (r: Range) => `${r.start}-${r.end}`;
+
 /**
  * Loads the dataset for a period. While a new period loads, the previous dataset stays on
  * screen together with the period it belongs to (`loadedPeriod`), so the page never mixes
- * a new date axis with old data.
+ * a new date axis with old data. Runtime/downtime is slow in IOsense, so it is asked for
+ * once the tests are in, and arrives chamber by chamber (`machineTime.loading` until done).
  */
 export function useWorkloadData<P extends Range>(period: P | null, asOf: number | null) {
   const [loaded, setLoaded] = useState<{ data: WorkloadDataset; period: P } | null>(null);
+  // Runtime/downtime per period key; the last few are kept so the period on screen keeps its figures.
+  const [machine, setMachine] = useState<Record<string, MachineTime>>({});
   const [status, setStatus] = useState<Status>("idle");
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -59,18 +64,32 @@ export function useWorkloadData<P extends Range>(period: P | null, asOf: number 
     // eslint-disable-next-line react-hooks/set-state-in-effect -- request lifecycle state.
     setStatus("loading");
     setError(null);
-    fetchWorkloadForPeriod({ start, end }, { asOf, signal: ac.signal })
+    const failed = (e: unknown) => {
+      if (ac.signal.aborted || (e instanceof DOMException && e.name === "AbortError")) return;
+      setError(e instanceof Error ? e.message : "Unable to load chamber workload.");
+      // A missing or rejected session asks for sign-in instead of showing an error.
+      setStatus(e instanceof AuthRequiredError ? "signin" : "error");
+    };
+    const key = keyOf({ start, end });
+    const keep = (value: MachineTime) => {
+      if (ac.signal.aborted) return;
+      setMachine((prev) => {
+        const next = { ...prev, [key]: value };
+        for (const k of Object.keys(next).slice(0, -3)) delete next[k];
+        return next;
+      });
+    };
+    fetchWorkload({ start, end }, { asOf, signal: ac.signal })
       .then((data) => {
         if (ac.signal.aborted || !latest.current) return;
+        keep({ window: { from: start, to: end }, byChamber: {}, loading: true });
         setLoaded({ data, period: latest.current });
         setStatus("ready");
+        return fetchMachineTime({ start, end }, { signal: ac.signal, onProgress: keep }).then((m) =>
+          keep(m ?? { window: { from: start, to: end }, byChamber: {}, note: "Runtime and downtime are not available." }),
+        );
       })
-      .catch((e: unknown) => {
-        if (ac.signal.aborted || (e instanceof DOMException && e.name === "AbortError")) return;
-        setError(e instanceof Error ? e.message : "Unable to load chamber workload.");
-        // A missing or rejected session asks for sign-in instead of showing an error.
-        setStatus(e instanceof AuthRequiredError ? "signin" : "error");
-      });
+      .catch(failed);
     return () => ac.abort();
   }, [start, end, asOf, attempt]);
 
@@ -82,6 +101,8 @@ export function useWorkloadData<P extends Range>(period: P | null, asOf: number 
   return {
     data,
     loadedPeriod,
+    /** Runtime/downtime for the period on screen. */
+    machineTime: loadedPeriod ? machine[keyOf(loadedPeriod)] : undefined,
     status,
     error,
     isInitialLoad: status === "loading" && data == null,

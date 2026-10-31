@@ -4,22 +4,28 @@ import { ENDPOINTS, IOSENSE } from "./config";
 import type { RawTestLog } from "./adapter";
 import type { MachineTimeFigures } from "@/types/domain";
 
-/** A call IOsense has not answered by then fails, so one slow chamber cannot hold up the whole page. */
-export const CALL_TIMEOUT_MS = 30_000;
+/**
+ * A call IOsense has not answered by then fails, so one stuck chamber cannot hold up the page.
+ * Runtime/downtime is computed on the spot and is slow on long ranges (about 20 s for four months).
+ */
+export const CALL_TIMEOUT_MS = 60_000;
+export const RUN_DOWN_TIMEOUT_MS = 180_000;
+
+const duration = (ms: number) => (ms >= 60_000 ? `${ms / 60_000} min` : `${ms / 1000} s`);
 
 /** One authenticated PUT. Every failure becomes an Error; a rejected session becomes AuthRequiredError. */
-async function put<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
+async function put<T>(path: string, body: unknown, signal?: AbortSignal, timeoutMs = CALL_TIMEOUT_MS): Promise<T> {
   const token = getToken();
   if (!token) throw new AuthRequiredError("Sign in with your IOsense SSO token to load live data.");
-  // Aborts on the caller's signal or after CALL_TIMEOUT_MS, whichever comes first.
+  // Aborts on the caller's signal or after timeoutMs, whichever comes first.
   const call = new AbortController();
-  const timer = setTimeout(() => call.abort(), CALL_TIMEOUT_MS);
+  const timer = setTimeout(() => call.abort(), timeoutMs);
   const cancel = () => call.abort();
   if (signal?.aborted) call.abort();
   signal?.addEventListener("abort", cancel, { once: true });
   const failed = (e: unknown) => {
     if (signal?.aborted) return e instanceof DOMException && e.name === "AbortError" ? e : new DOMException("Aborted", "AbortError");
-    if (call.signal.aborted) return new Error(`IOsense did not answer within ${CALL_TIMEOUT_MS / 1000} s.`);
+    if (call.signal.aborted) return new Error(`IOsense did not answer within ${duration(timeoutMs)}.`);
     return new Error(`Could not reach IOsense at ${IOSENSE.apiUrl}. It is only reachable inside the LG network.`);
   };
   let res: Response;
@@ -74,7 +80,7 @@ export async function fetchTestLogs(devID: string, from: number, to: number, sig
 /** Runtime and downtime one chamber reported for exactly [from, to) – the figures on its IOsense page. */
 export async function fetchRunDownTime(devID: string, from: number, to: number, signal?: AbortSignal): Promise<MachineTimeFigures> {
   const body = { startTime: new Date(from).toISOString(), endTime: new Date(to - 1).toISOString(), devID, search: {} };
-  const d = await put<{ runTime?: unknown; downTime?: unknown }>(ENDPOINTS.runTimeDownTime, body, signal);
+  const d = await put<{ runTime?: unknown; downTime?: unknown }>(ENDPOINTS.runTimeDownTime, body, signal, RUN_DOWN_TIMEOUT_MS);
   const run = Number(d.runTime);
   const down = Number(d.downTime);
   if (!Number.isFinite(run) || !Number.isFinite(down)) throw new Error("IOsense returned no runtime/downtime figures.");

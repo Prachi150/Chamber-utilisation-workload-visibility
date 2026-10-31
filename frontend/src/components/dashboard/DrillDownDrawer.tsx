@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { ExternalLink } from "lucide-react";
-import type { DowntimeEvent, MachineTime, TestRun } from "@/types/domain";
+import type { DowntimeEvent, MachineTime, MachineTimeFigures, TestRun } from "@/types/domain";
 import { chamberWindowDetail, phaseOf, type Engine, type HeatmapRow } from "@/lib/utilisation/aggregate";
 import { displaySpan, HOUR_MS } from "@/lib/utilisation/intervals";
 import type { Bucket, Range } from "@/lib/utilisation/periods";
@@ -119,7 +119,7 @@ export function DrillDownDrawer({ selection, engine, period, heatRows, machineTi
                 <span className="bg-other" style={{ width: `${(stats.otherOccupiedHours / stats.inServiceHours) * 100}%` }} />
                 <span className="ml-auto bg-downtime" style={{ width: `${(stats.downtimeHours / stats.inServiceHours) * 100}%` }} />
               </div>
-              {machineTime && selection.kind === "chamber" && <ChamberRunDown figures={machineTime.byChamber[chamber.id] ?? null} note={machineTime.note} />}
+              {machineTime && selection.kind === "chamber" && <ChamberRunDown figures={machineTime.byChamber[chamber.id]} loading={machineTime.loading} note={machineTime.note} />}
             </>
           ) : (
             <EmptyState compact title="No utilisation data" />
@@ -335,14 +335,15 @@ function Metric({ label, value }: { label: string; value: string }) {
 }
 
 /** Runtime and downtime as the chamber's own IOsense page shows them, for the same date range. */
-function ChamberRunDown({ figures, note }: { figures: { runHours: number; downHours: number } | null; note?: string }) {
+function ChamberRunDown({ figures, loading, note }: { figures: MachineTimeFigures | null | undefined; loading?: boolean; note?: string }) {
+  const pending = figures === undefined && loading;
   return (
     <div className="mt-3 rounded border border-line p-2.5">
       <div className="grid grid-cols-2 gap-2">
-        <Metric label="Runtime" value={formatDaysHours(figures?.runHours)} />
-        <Metric label="Downtime" value={formatDaysHours(figures?.downHours)} />
+        <Metric label="Runtime" value={pending ? "Loading…" : formatDaysHours(figures?.runHours)} />
+        <Metric label="Downtime" value={pending ? "Loading…" : formatDaysHours(figures?.downHours)} />
       </div>
-      {!figures && <p className="mt-1.5 text-[11px] text-ink-3">{note ?? "Not available for this date range."}</p>}
+      {!figures && !pending && <p className="mt-1.5 text-[11px] text-ink-3">{note ?? "Not available for this date range."}</p>}
     </div>
   );
 }

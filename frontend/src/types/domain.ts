@@ -95,8 +95,6 @@ export interface WorkloadDataset {
   coverage: DataCoverage;
   /** Gaps the user should know about (missing pages, failed chambers). */
   notices?: string[];
-  /** Run/stop time reported by each chamber for the selected range, when the source has it. */
-  machineTime?: MachineTime;
 }
 
 /** Hours a chamber reported running and stopped in one window (LG: LGEC/runTimeDownTime). */
@@ -108,8 +106,10 @@ export interface MachineTimeFigures {
 export interface MachineTime {
   /** The exact window the figures cover: the selected date range. */
   window: { from: EpochMs; to: EpochMs };
-  /** Per chamber id; null when the source has no figure for this window. */
+  /** Per chamber id; null when the source has no figure for this window, absent while still loading. */
   byChamber: Record<string, MachineTimeFigures | null>;
+  /** More chambers are still on their way. */
+  loading?: boolean;
   /** Why figures are missing, in plain language. */
   note?: string;
 }

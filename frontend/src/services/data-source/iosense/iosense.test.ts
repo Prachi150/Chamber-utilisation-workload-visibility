@@ -6,7 +6,7 @@ import { iosenseLiveSource } from "./iosenseDataSource";
 import { setToken } from "./auth";
 import { CHAMBERS } from "./config";
 import { AuthRequiredError } from "../errors";
-import { CALL_TIMEOUT_MS } from "./source";
+import { CALL_TIMEOUT_MS, RUN_DOWN_TIMEOUT_MS } from "./source";
 import { IDLE_CHAMBER, runDownTime, testLogsPage } from "@/tests/fixtures/testLogs";
 
 const NOW = Date.parse("2026-10-31T06:45:00Z");
@@ -79,6 +79,7 @@ function stubIOsense(opts: { fail?: string[]; expired?: boolean; hang?: string[]
 }
 
 beforeEach(() => {
+  iosenseLiveSource.clearCache?.();
   const store = new Map<string, string>();
   vi.stubGlobal("sessionStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) });
   setToken("Bearer eyJ.fake.session");
@@ -133,7 +134,7 @@ describe("IOsense live source (LGEC/testLogs)", () => {
       await vi.advanceTimersByTimeAsync(CALL_TIMEOUT_MS);
       const data = await loading;
       expect(data.coverage.byChamber?.LGPLC_M1).toBeNull();
-      expect(data.notices).toEqual(["Chamber 09 could not be loaded: IOsense did not answer within 30 s."]);
+      expect(data.notices).toEqual(["Chamber 09 could not be loaded: IOsense did not answer within 1 min."]);
       expect(data.tests.some((t) => t.chamberId === "LGPLC_A1")).toBe(true);
     } finally {
       vi.useRealTimers();
@@ -196,6 +197,65 @@ describe("IOsense runtime / downtime (LGEC/runTimeDownTime)", () => {
     const m = await iosenseLiveSource.getMachineTime!(october);
     expect(m.byChamber.LGPLC_M1).toBeNull();
     expect(m.byChamber.LGPLC_K1).toEqual({ runHours: 0, downHours: 0 });
-    expect(m.note).toBe("Runtime and downtime could not be loaded for Chamber 09.");
+    expect(m.note).toBe("Runtime and downtime could not be loaded for Chamber 09: Internal server error.");
+  });
+
+  it("asks four chambers at a time and reports each as it arrives", async () => {
+    vi.useFakeTimers();
+    try {
+      let inFlight = 0;
+      let most = 0;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (_url: string, init: RequestInit) => {
+          const { devID } = JSON.parse(String(init.body));
+          inFlight++;
+          most = Math.max(most, inFlight);
+          await new Promise((r) => setTimeout(r, 1000)); // IOsense computing
+          inFlight--;
+          return new Response(JSON.stringify({ success: true, data: runDownTime(devID) }), { status: 200 });
+        }),
+      );
+      const seen: number[] = [];
+      const loading = iosenseLiveSource.getMachineTime!(october, { onProgress: (m) => seen.push(Object.keys(m.byChamber).length) });
+      await vi.advanceTimersByTimeAsync(3000);
+      const m = await loading;
+      expect(most).toBe(4);
+      expect(seen).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+      expect(m.loading).toBe(false);
+      expect(Object.keys(m.byChamber)).toHaveLength(12);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("gives each chamber the full time limit from when its own call starts, then names the slow ones and why", async () => {
+    vi.useFakeTimers();
+    try {
+      stubIOsense({ hang: CHAMBERS.map((c) => c.devID) });
+      const loading = iosenseLiveSource.getMachineTime!(october);
+      // Four at a time: 12 chambers take three rounds of the limit.
+      await vi.advanceTimersByTimeAsync(3 * RUN_DOWN_TIMEOUT_MS);
+      const m = await loading;
+      expect(Object.values(m.byChamber).every((v) => v === null)).toBe(true);
+      expect(m.note).toBe(`Runtime and downtime could not be loaded for ${CHAMBERS.map((c) => c.name).join(", ")}: IOsense did not answer within 3 min.`);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("remembers figures for past ranges until Refresh clears them; the current range is always asked again", async () => {
+    const calls = stubIOsense();
+    const september = { from: Date.parse("2026-08-31T18:30:00.000Z"), to: Date.parse("2026-09-30T18:30:00.000Z") };
+    const future = { from: Date.now() - 86_400_000, to: Date.now() + 86_400_000 };
+    await iosenseLiveSource.getMachineTime!(september);
+    await iosenseLiveSource.getMachineTime!(september);
+    expect(calls).toHaveLength(12);
+    iosenseLiveSource.clearCache!();
+    await iosenseLiveSource.getMachineTime!(september);
+    expect(calls).toHaveLength(24);
+    await iosenseLiveSource.getMachineTime!(future);
+    await iosenseLiveSource.getMachineTime!(future);
+    expect(calls).toHaveLength(48);
   });
 });

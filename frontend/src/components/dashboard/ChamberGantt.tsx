@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CalendarRange } from "lucide-react";
-import type { DowntimeEvent, MachineTime, TestRun } from "@/types/domain";
+import type { DowntimeEvent, MachineTime, MachineTimeFigures, TestRun } from "@/types/domain";
 import type { ChamberRow } from "@/lib/utilisation/aggregate";
 import { displaySpan, HOUR_MS } from "@/lib/utilisation/intervals";
 import type { Range } from "@/lib/utilisation/periods";
@@ -231,7 +231,7 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
                     ) : (
                       <span className="text-[11px] text-ink-3">{range.end <= chamber.inServiceFrom ? "Not in service yet" : "No data for this range"}</span>
                     )}
-                    {machineTime && <MachineTimeLine figures={machineTime.byChamber[chamber.id] ?? null} />}
+                    {machineTime && <MachineTimeLine figures={machineTime.byChamber[chamber.id]} loading={machineTime.loading} />}
                   </button>
                   {collapsible && (
                     <button
@@ -372,15 +372,16 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
   );
 }
 
-/** "Runtime 6d 15h · Downtime 5d 15h" – what the chamber itself reported for the selected range. */
-function MachineTimeLine({ figures }: { figures: { runHours: number; downHours: number } | null }) {
+/** "Runtime 6d 15h · Downtime 5d 15h" – what the chamber itself reported for the selected range; "…" while on its way. */
+function MachineTimeLine({ figures, loading }: { figures: MachineTimeFigures | null | undefined; loading?: boolean }) {
+  const show = (hours: number | undefined) => (hours != null ? formatDaysHours(hours, true) : figures === undefined && loading ? "…" : "—");
   return (
     <span className="flex justify-between gap-2 whitespace-nowrap text-[11px] text-ink-3">
       <span>
-        Runtime <b className="tabular font-semibold text-ink-2">{figures ? formatDaysHours(figures.runHours, true) : "—"}</b>
+        Runtime <b className="tabular font-semibold text-ink-2">{show(figures?.runHours)}</b>
       </span>
       <span>
-        Downtime <b className="tabular font-semibold text-ink-2">{figures ? formatDaysHours(figures.downHours, true) : "—"}</b>
+        Downtime <b className="tabular font-semibold text-ink-2">{show(figures?.downHours)}</b>
       </span>
     </span>
   );

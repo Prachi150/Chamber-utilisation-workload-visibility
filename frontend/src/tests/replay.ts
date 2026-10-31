@@ -24,6 +24,9 @@ export async function replayIOsense(page: Page, opts: { fail?: string[] } = {}) 
   const calls: ReplayCall[] = [];
   let expired = false;
   let delayMs = 0;
+  let runDownDelayMs = 0;
+  let runDownInFlight = 0;
+  let mostRunDownAtOnce = 0;
   await page.route(`${API}/**`, async (route: Route) => {
     const req = route.request();
     if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
@@ -47,6 +50,11 @@ export async function replayIOsense(page: Page, opts: { fail?: string[] } = {}) 
       if (auth !== `Bearer ${SESSION}` || expired) return reply({ success: false, errors: ["Invalid Authorization Bearer! please login again"] });
       if (opts.fail?.includes(body.devID)) return reply({ success: false, errors: ["Internal server error"] }, 500);
       if (delayMs) await new Promise((resolve) => setTimeout(resolve, delayMs));
+      if (runDown && runDownDelayMs) {
+        mostRunDownAtOnce = Math.max(mostRunDownAtOnce, ++runDownInFlight);
+        await new Promise((resolve) => setTimeout(resolve, runDownDelayMs));
+        runDownInFlight--;
+      }
       return reply({ success: true, data: logs ? testLogsPage(body, Number(logs[1]), Number(logs[2])) : runDownTime(body.devID) });
     }
     return route.fulfill({ status: 404, headers: cors, body: "{}" });
@@ -61,6 +69,12 @@ export async function replayIOsense(page: Page, opts: { fail?: string[] } = {}) 
     slowDown: (ms: number) => {
       delayMs = ms;
     },
+    /** From now on IOsense takes this long for each runtime/downtime call, as it does on long ranges. */
+    slowRunDown: (ms: number) => {
+      runDownDelayMs = ms;
+    },
+    /** Most runtime/downtime calls in progress at once while slowed down. */
+    mostRunDownAtOnce: () => mostRunDownAtOnce,
   };
 }
 

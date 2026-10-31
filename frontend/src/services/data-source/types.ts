@@ -24,7 +24,10 @@ export interface ChamberDataSource {
   getWorkload(query: WorkloadQuery, options?: { asOf?: number; signal?: AbortSignal }): Promise<WorkloadDataset>;
   /**
    * Run/stop time per chamber for exactly this window (the selected date range), when the
-   * source reports it. Throws AuthRequiredError like getWorkload; other failures become a note.
+   * source reports it. `onProgress` receives the figures so far as chambers come in.
+   * Throws AuthRequiredError like getWorkload; other failures become a note.
    */
-  getMachineTime?(window: WorkloadQuery, options?: { signal?: AbortSignal }): Promise<MachineTime>;
+  getMachineTime?(window: WorkloadQuery, options?: { signal?: AbortSignal; onProgress?: (partial: MachineTime) => void }): Promise<MachineTime>;
+  /** Forgets anything kept between loads (Refresh asks the source again). */
+  clearCache?(): void;
 }

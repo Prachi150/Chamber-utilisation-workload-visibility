@@ -19,21 +19,28 @@ export function loadWindow(period: Range, now: number): WorkloadQuery {
   return from <= now && now < to ? { from, to: Math.max(to, now + LOOKAHEAD) } : { from, to };
 }
 
-/** Fetches what the dashboard needs for a period: its test runs, and run/stop time for exactly that range. */
-export async function fetchWorkloadForPeriod(period: Range, options: { asOf?: number; signal?: AbortSignal } = {}): Promise<WorkloadDataset> {
+/** The period's test runs (and the weeks ahead when it reaches today). */
+export function fetchWorkload(period: Range, options: { asOf?: number; signal?: AbortSignal } = {}): Promise<WorkloadDataset> {
   const now = options.asOf ?? Date.now();
-  const { from, to } = loadWindow(period, now);
-  const source = getDataSource();
-  // Run/stop time is asked for the selected range exactly, so it matches the source's own pages.
-  const [dataset, machineTime] = await Promise.all([
-    source.getWorkload({ from, to }, { asOf: now, signal: options.signal }),
-    source.getMachineTime?.({ from: period.start, to: period.end }, { signal: options.signal }).catch((e: unknown): MachineTime => {
-      if (e instanceof AuthRequiredError || (e instanceof DOMException && e.name === "AbortError")) throw e;
-      const reason = e instanceof Error ? e.message : String(e);
-      return { window: { from: period.start, to: period.end }, byChamber: {}, note: `Runtime and downtime could not be loaded: ${reason}` };
-    }),
-  ]);
-  return machineTime ? { ...dataset, machineTime } : dataset;
+  return getDataSource().getWorkload(loadWindow(period, now), { asOf: now, signal: options.signal });
+}
+
+/**
+ * Run/stop time per chamber for exactly the selected range, so it matches the source's own pages.
+ * Chambers arrive one by one through `onProgress`. Failures other than sign-in become a note.
+ */
+export async function fetchMachineTime(
+  period: Range,
+  options: { signal?: AbortSignal; onProgress?: (partial: MachineTime) => void } = {},
+): Promise<MachineTime | undefined> {
+  const window = { from: period.start, to: period.end };
+  try {
+    return await getDataSource().getMachineTime?.(window, options);
+  } catch (e) {
+    if (e instanceof AuthRequiredError || (e instanceof DOMException && e.name === "AbortError")) throw e;
+    const reason = e instanceof Error ? e.message : String(e);
+    return { window, byChamber: {}, note: `Runtime and downtime could not be loaded: ${reason}` };
+  }
 }
 
 export { getDataSource };
