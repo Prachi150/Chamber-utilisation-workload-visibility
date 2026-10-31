@@ -75,6 +75,11 @@ export function ChamberUtilisationDashboard({ navigation }: Props) {
     },
     [source, retry],
   );
+  // Moves the clock to now and always reloads, even within the same minute.
+  const refresh = useCallback(() => {
+    clock.refresh();
+    retry();
+  }, [clock, retry]);
   const signOut = useCallback(() => {
     source?.auth?.signOut();
     retry();
@@ -119,7 +124,7 @@ export function ChamberUtilisationDashboard({ navigation }: Props) {
         <button type="button" onClick={exportExcel} disabled={!model || exporting} className={BAR_BUTTON}>
           {exporting ? <Loader2 size={13} className="animate-spin" /> : <FileSpreadsheet size={13} />} Export Excel
         </button>
-        <button type="button" onClick={clock.refresh} disabled={workload.status === "loading"} className={BAR_BUTTON}>
+        <button type="button" onClick={refresh} disabled={workload.status === "loading"} className={BAR_BUTTON}>
           <RefreshCw size={13} className={workload.status === "loading" ? "animate-spin" : ""} /> Refresh
         </button>
         {source?.auth && workload.status !== "signin" && (

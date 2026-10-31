@@ -99,6 +99,32 @@ test("a chamber IOsense doesn't answer for shows no data, never 0%; an idle one 
   await expect(idle).toContainText(/% *0 \/ 744 h/);
 });
 
+test("Refresh reloads from IOsense, even twice within the same minute", async ({ page }) => {
+  const { calls } = await replayIOsense(page);
+  await openSignedIn(page, NOW); // a pinned clock: the minute never moves
+  const refresh = page.getByRole("button", { name: "Refresh" });
+  const logCalls = () => calls.filter((c) => c.path.includes("/LGEC/testLogs/")).length;
+  // Waits until no new IOsense calls arrive and the page is idle.
+  const settled = async () => {
+    let last = -1;
+    const unchanged = () => {
+      const count = logCalls();
+      const same = count === last;
+      last = count;
+      return same;
+    };
+    await expect.poll(unchanged, { intervals: [400] }).toBe(true);
+    await expect(refresh).toBeEnabled();
+    return logCalls();
+  };
+  for (let i = 0; i < 2; i++) {
+    const before = await settled();
+    await refresh.click();
+    await expect.poll(logCalls).toBeGreaterThanOrEqual(before + 12); // every chamber asked again
+  }
+  await expect(rows(page)).toHaveCount(12);
+});
+
 test("an expired session returns to sign-in; Sign out clears the session", async ({ page }) => {
   const replay = await replayIOsense(page);
   await openSignedIn(page, NOW);

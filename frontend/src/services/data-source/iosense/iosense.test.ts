@@ -6,6 +6,7 @@ import { iosenseLiveSource } from "./iosenseDataSource";
 import { setToken } from "./auth";
 import { CHAMBERS } from "./config";
 import { AuthRequiredError } from "../errors";
+import { CALL_TIMEOUT_MS } from "./source";
 import { IDLE_CHAMBER, runDownTime, testLogsPage } from "@/tests/fixtures/testLogs";
 
 const NOW = Date.parse("2026-10-31T06:45:00Z");
@@ -58,7 +59,7 @@ describe("IOsense test log → TestRun", () => {
 });
 
 /** Stands in for LG's IOsense behind fetch, answering with the made-up rows in tests/fixtures. */
-function stubIOsense(opts: { fail?: string[]; expired?: boolean } = {}) {
+function stubIOsense(opts: { fail?: string[]; expired?: boolean; hang?: string[] } = {}) {
   const calls: { url: string; body: { devID: string; startTime: string; endTime: string }; headers: Record<string, string> }[] = [];
   vi.stubGlobal(
     "fetch",
@@ -68,6 +69,8 @@ function stubIOsense(opts: { fail?: string[]; expired?: boolean } = {}) {
       const reply = (json: unknown, status = 200) => new Response(JSON.stringify(json), { status, headers: { "Content-Type": "application/json" } });
       if (opts.expired) return reply({ success: false, errors: ["Invalid Authorization Bearer! please login again"] });
       if (opts.fail?.includes(body.devID)) return reply({ success: false, errors: ["Internal server error"] }, 500);
+      // Never answers; gives up only when the request is aborted.
+      if (opts.hang?.includes(body.devID)) return new Promise<Response>((_, reject) => init.signal!.addEventListener("abort", () => reject(init.signal!.reason)));
       const logs = url.match(/\/LGEC\/testLogs\/(\d+)\/(\d+)$/);
       return reply({ success: true, data: logs ? testLogsPage(body, Number(logs[1]), Number(logs[2])) : runDownTime(body.devID) });
     }),
@@ -120,6 +123,29 @@ describe("IOsense live source (LGEC/testLogs)", () => {
     const idle = chamberStats(engine, engine.byId.get(IDLE_CHAMBER)!, { start: october.from, end: october.to });
     expect(idle.hasData).toBe(true);
     expect(idle.utilisation).toBe(0);
+  });
+
+  it("a chamber IOsense never answers for is given up after the time limit and named; the rest load", async () => {
+    vi.useFakeTimers();
+    try {
+      stubIOsense({ hang: ["LGPLC_M1"] });
+      const loading = iosenseLiveSource.getWorkload(october, { asOf: NOW });
+      await vi.advanceTimersByTimeAsync(CALL_TIMEOUT_MS);
+      const data = await loading;
+      expect(data.coverage.byChamber?.LGPLC_M1).toBeNull();
+      expect(data.notices).toEqual(["Chamber 09 could not be loaded: IOsense did not answer within 30 s."]);
+      expect(data.tests.some((t) => t.chamberId === "LGPLC_A1")).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("cancelling a load (a new range picked) cancels its calls without an error notice", async () => {
+    stubIOsense({ hang: CHAMBERS.map((c) => c.devID) });
+    const ac = new AbortController();
+    const loading = iosenseLiveSource.getWorkload(october, { asOf: NOW, signal: ac.signal });
+    ac.abort();
+    await expect(loading).rejects.toMatchObject({ name: "AbortError" });
   });
 
   it("a rejected session asks for sign-in again instead of showing an error", async () => {

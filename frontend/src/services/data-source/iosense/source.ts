@@ -4,11 +4,26 @@ import { ENDPOINTS, IOSENSE } from "./config";
 import type { RawTestLog } from "./adapter";
 import type { MachineTimeFigures } from "@/types/domain";
 
+/** A call IOsense has not answered by then fails, so one slow chamber cannot hold up the whole page. */
+export const CALL_TIMEOUT_MS = 30_000;
+
 /** One authenticated PUT. Every failure becomes an Error; a rejected session becomes AuthRequiredError. */
 async function put<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
   const token = getToken();
   if (!token) throw new AuthRequiredError("Sign in with your IOsense SSO token to load live data.");
+  // Aborts on the caller's signal or after CALL_TIMEOUT_MS, whichever comes first.
+  const call = new AbortController();
+  const timer = setTimeout(() => call.abort(), CALL_TIMEOUT_MS);
+  const cancel = () => call.abort();
+  if (signal?.aborted) call.abort();
+  signal?.addEventListener("abort", cancel, { once: true });
+  const failed = (e: unknown) => {
+    if (signal?.aborted) return e instanceof DOMException && e.name === "AbortError" ? e : new DOMException("Aborted", "AbortError");
+    if (call.signal.aborted) return new Error(`IOsense did not answer within ${CALL_TIMEOUT_MS / 1000} s.`);
+    return new Error(`Could not reach IOsense at ${IOSENSE.apiUrl}. It is only reachable inside the LG network.`);
+  };
   let res: Response;
+  let json: { success?: boolean; data?: T } | null;
   try {
     res = await fetch(`${IOSENSE.apiUrl}${path}`, {
       method: "PUT",
@@ -20,13 +35,18 @@ async function put<T>(path: string, body: unknown, signal?: AbortSignal): Promis
         "ngsw-bypass": "true",
       },
       body: JSON.stringify(body),
-      signal,
+      signal: call.signal,
+    });
+    json = await res.json().catch((e: unknown) => {
+      if (call.signal.aborted) throw e;
+      return null;
     });
   } catch (e) {
-    if (e instanceof DOMException && e.name === "AbortError") throw e;
-    throw new Error(`Could not reach IOsense at ${IOSENSE.apiUrl}. It is only reachable inside the LG network.`);
+    throw failed(e);
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", cancel);
   }
-  const json = (await res.json().catch(() => null)) as { success?: boolean; data?: T } | null;
   const error = iosenseError(json, `IOsense ${path} returned HTTP ${res.status}`);
   // An expired session can come back as HTTP 200 with {"success":false,"errors":["Invalid Authorization Bearer! …"]}.
   if (res.status === 401 || res.status === 403 || /authori[sz]ation|authentication|log+ing-?in/i.test(error)) {
