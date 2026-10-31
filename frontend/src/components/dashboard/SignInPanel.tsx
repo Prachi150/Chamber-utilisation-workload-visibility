@@ -31,7 +31,7 @@ export function SignInPanel({ reason, onSignIn, portalUrl }: Props) {
   };
 
   return (
-    <div className="mx-auto mt-10 max-w-md rounded-md border border-line bg-surface p-6 shadow-[0_1px_2px_rgb(16_24_40/0.04)]">
+    <div className="mx-auto mt-10 max-w-md rounded-lg border border-line bg-surface p-6 shadow-card">
       <div className="flex items-center gap-2.5">
         <span className="flex size-8 items-center justify-center rounded-full bg-brand-50 text-brand-600">
           <KeyRound size={16} aria-hidden />

@@ -210,6 +210,7 @@ test("chamber filter picks any combination of chambers and persists in the URL",
   await expect(rows).toHaveCount(3);
   await expect(panel.getByRole("checkbox")).toHaveCount(12);
   await expect(panel).not.toContainText("Bay");
+  await expect(panel).not.toContainText("LGPLC_");
 
   // Search narrows the list.
   await panel.getByLabel("Search chambers").fill("Chamber 1");

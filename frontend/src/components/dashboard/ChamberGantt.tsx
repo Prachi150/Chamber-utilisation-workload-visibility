@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CalendarRange } from "lucide-react";
 import type { DowntimeEvent, MachineTime, TestRun } from "@/types/domain";
 import type { ChamberRow } from "@/lib/utilisation/aggregate";
@@ -35,6 +35,9 @@ const BAR_H = 30;
 const ROW_PAD = 8;
 /** Chamber labels need this much height once they carry the runtime/downtime line. */
 const LABEL_MIN_H = 82;
+/** Rows show at most this many lanes of overlapping tests until expanded, so long ranges stay compact. */
+const MAX_LANES = 4;
+const TOGGLE_H = 26;
 
 /** Bar palette per status – light fills with dark text, like the plant's existing UI. */
 const BAR: Record<TestRun["status"] | "downtime", { bar: string; accent: string; text: string; label: string }> = {
@@ -62,6 +65,16 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
   const [viewport, setViewport] = useState(0);
   const tip = useFloatingTooltip();
   const isEmpty = rows.length === 0;
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  const toggle = useCallback(
+    (id: string) =>
+      setExpanded((prev) => {
+        const next = new Set(prev);
+        if (!next.delete(id)) next.add(id);
+        return next;
+      }),
+    [],
+  );
 
   useEffect(() => {
     const el = container.current;
@@ -109,12 +122,18 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
           ...visible.tests.map((test) => ({ kind: "test" as const, id: test.id, test, ...displaySpan(test) })),
           ...visible.downtime.map((event) => ({ kind: "downtime" as const, id: event.id, event, start: event.start, end: event.end })),
         ];
-        const lanes = packLanes(items, msPerPx, 6, 2);
-        const laneCount = Math.max(1, ...lanes.map((l) => l.lane + 1));
-        const height = Math.max(laneCount * LANE_H + ROW_PAD * 2, machineTime ? LABEL_MIN_H : 0);
-        return { chamber, stats, lanes, height };
+        const packed = packLanes(items, msPerPx, 6, 2);
+        const laneCount = Math.max(1, ...packed.map((l) => l.lane + 1));
+        const collapsible = laneCount > MAX_LANES;
+        const open = expanded.has(chamber.id);
+        const shownLanes = collapsible && !open ? MAX_LANES : laneCount;
+        const lanes = packed.filter((l) => l.lane < shownLanes);
+        const hidden = packed.length - lanes.length;
+        const labelH = (machineTime ? LABEL_MIN_H : 0) + (collapsible ? TOGGLE_H : 0);
+        const height = Math.max(shownLanes * LANE_H + ROW_PAD * 2, labelH);
+        return { chamber, stats, lanes, height, collapsible, open, hidden };
       }),
-    [rows, msPerPx, itemsForWindow, view, machineTime],
+    [rows, msPerPx, itemsForWindow, view, machineTime, expanded],
   );
 
   const anyBars = laidOut.some((r) => r.lanes.length > 0);
@@ -125,7 +144,6 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
     <Card
       id="test-timeline"
       title="Test plan timeline"
-      subtitle="Planned, running and completed tests per chamber · click a bar to see the test"
       busy={busy}
       actions={
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -148,7 +166,7 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
       ) : (
         <div ref={container} className="relative isolate">
           {/* Header: pinned to the top of the window while the page scrolls; follows the chart sideways. */}
-          <div className="sticky top-0 z-20 flex border-b border-line bg-surface">
+          <div className="sticky top-0 z-20 flex border-b border-line-strong bg-surface-2 shadow-[0_1px_2px_rgb(16_24_40/0.05)]">
             <div className="flex shrink-0 items-end border-r border-line px-4 pb-2 text-[11px] font-semibold text-ink-2" style={{ width: LABEL_W }}>
               Chamber
             </div>
@@ -188,35 +206,44 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
 
           {/* Body: fixed chamber column + a chart that scrolls sideways (its own scrollbar is the pinned one below). */}
           <div className="flex">
-            <div className="shrink-0 border-r border-line" style={{ width: LABEL_W }}>
-              {laidOut.map(({ chamber, stats, height }) => (
-                <button
-                  key={chamber.id}
-                  type="button"
-                  data-testid={`gantt-row-${chamber.id}`}
-                  onClick={() => onSelectChamber(chamber.id)}
-                  className="group flex w-full flex-col justify-center gap-1.5 border-b border-line bg-surface px-4 py-2 text-left outline-none hover:bg-brand-50 focus-visible:bg-brand-50"
-                  style={{ height }}
-                  title={`${chamber.name} (${chamber.id}) · occupied / in-service hours in this range`}
-                >
-                  <span className="flex items-baseline justify-between gap-2">
-                    <span className="text-[13px] font-semibold text-ink group-hover:text-brand-700">{chamber.name}</span>
-                    {stats.hasData && <span className="tabular text-[12px] font-semibold text-ink-2">{formatPct(stats.utilisation, 0)}</span>}
-                  </span>
-                  {stats.hasData ? (
-                    <span className="flex items-center gap-2">
-                      <span aria-hidden className="h-1.5 flex-1 overflow-hidden rounded-full bg-idle">
-                        <span className="block h-full rounded-full bg-occupied" style={{ width: `${Math.min(100, stats.utilisation ?? 0)}%` }} />
-                      </span>
-                      <span className="tabular whitespace-nowrap text-[11px] text-ink-3">
-                        {formatHours(stats.occupiedHours, "")} / {formatHours(stats.capacityHours)}
-                      </span>
+            <div className="shrink-0 border-r border-line-strong bg-surface-2" style={{ width: LABEL_W }}>
+              {laidOut.map(({ chamber, stats, height, collapsible, open, hidden }) => (
+                <div key={chamber.id} className="flex flex-col border-b border-line" style={{ height }}>
+                  <button
+                    type="button"
+                    data-testid={`gantt-row-${chamber.id}`}
+                    onClick={() => onSelectChamber(chamber.id)}
+                    className="group flex w-full min-h-0 flex-1 flex-col justify-center gap-1.5 px-4 py-2 text-left outline-none hover:bg-brand-50 focus-visible:bg-brand-50"
+                  >
+                    <span className="flex items-baseline justify-between gap-2">
+                      <span className="text-[13px] font-semibold text-ink group-hover:text-brand-700">{chamber.name}</span>
+                      {stats.hasData && <span className="tabular text-[12px] font-semibold text-ink-2">{formatPct(stats.utilisation, 0)}</span>}
                     </span>
-                  ) : (
-                    <span className="text-[11px] text-ink-3">{range.end <= chamber.inServiceFrom ? "Not in service yet" : "No data for this range"}</span>
+                    {stats.hasData ? (
+                      <span className="flex items-center gap-2">
+                        <span aria-hidden className="h-1.5 flex-1 overflow-hidden rounded-full bg-idle">
+                          <span className="block h-full rounded-full bg-occupied" style={{ width: `${Math.min(100, stats.utilisation ?? 0)}%` }} />
+                        </span>
+                        <span className="tabular whitespace-nowrap text-[11px] text-ink-3">
+                          {formatHours(stats.occupiedHours, "")} / {formatHours(stats.capacityHours)}
+                        </span>
+                      </span>
+                    ) : (
+                      <span className="text-[11px] text-ink-3">{range.end <= chamber.inServiceFrom ? "Not in service yet" : "No data for this range"}</span>
+                    )}
+                    {machineTime && <MachineTimeLine figures={machineTime.byChamber[chamber.id] ?? null} />}
+                  </button>
+                  {collapsible && (
+                    <button
+                      type="button"
+                      onClick={() => toggle(chamber.id)}
+                      aria-expanded={open}
+                      className="mx-4 mb-2 h-5 self-start rounded px-1.5 text-[11px] font-semibold text-brand-600 outline-none hover:bg-brand-50 focus-visible:ring-2 focus-visible:ring-brand-500"
+                    >
+                      {open ? "Show less" : `+${hidden} more tests`}
+                    </button>
                   )}
-                  {machineTime && <MachineTimeLine figures={machineTime.byChamber[chamber.id] ?? null} />}
-                </button>
+                </div>
               ))}
             </div>
 
@@ -283,7 +310,7 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
                       const tooltip = (
                         <TooltipBody
                           title={t.testName}
-                          subtitle={`${chamber.name} · ${t.id}`}
+                          subtitle={chamber.name}
                           rows={[
                             { label: "Status", value: <StatusChip status={t.status} /> },
                             { label: "Part", value: `${t.partName} (${t.partNumber})` },
@@ -292,7 +319,6 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
                             { label: t.status === "completed" ? "Ended" : "Expected end", value: formatDateTime(item.end, now) },
                             { label: "Duration", value: formatDuration((item.end - item.start) / HOUR_MS) },
                           ]}
-                          footer="Click to open the test"
                         />
                       );
                       return (
@@ -327,9 +353,7 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
           {/* Sideways scrollbar pinned to the bottom of the window – always reachable, only when the chart is wider than the card. */}
           {scrollsSideways && (
             <div className="sticky bottom-0 z-20 flex border-t border-line bg-surface">
-              <div className="flex shrink-0 items-center border-r border-line px-4 text-[11px] text-ink-3" style={{ width: LABEL_W }}>
-                Scroll for more dates
-              </div>
+              <div className="shrink-0 border-r border-line-strong bg-surface-2" style={{ width: LABEL_W }} />
               <div ref={bar} onScroll={(e) => syncFrom(e.currentTarget)} className="scroll-thin min-w-0 flex-1 overflow-x-auto overflow-y-hidden" data-testid="gantt-hscroll">
                 <div style={{ width, height: 1 }} />
               </div>
@@ -351,10 +375,7 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
 /** "Runtime 6d 15h · Downtime 5d 15h" – what the chamber itself reported for the selected range. */
 function MachineTimeLine({ figures }: { figures: { runHours: number; downHours: number } | null }) {
   return (
-    <span
-      className="flex justify-between gap-2 whitespace-nowrap text-[11px] text-ink-3"
-      title={figures ? "Reported by the chamber in IOsense for the selected date range" : "Not available for this date range"}
-    >
+    <span className="flex justify-between gap-2 whitespace-nowrap text-[11px] text-ink-3">
       <span>
         Runtime <b className="tabular font-semibold text-ink-2">{figures ? formatDaysHours(figures.runHours, true) : "—"}</b>
       </span>

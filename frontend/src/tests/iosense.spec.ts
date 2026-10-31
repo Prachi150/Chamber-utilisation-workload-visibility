@@ -66,6 +66,8 @@ test("a running THB test on Chamber 01 opens with its LG fields", async ({ page 
   await page.getByRole("button", { name: /^THB, Chamber 01, Running/ }).click();
   const drawer = page.getByRole("dialog");
   for (const field of ["EBR00000001", "INHOUSE", "inspector.one@example.com", "REF - Refrigerator", "Inspector"]) await expect(drawer).toContainText(field);
+  // No device or test IDs on screen.
+  await expect(drawer).not.toContainText("LGPLC_");
 });
 
 test("tests past their end date show as Completed, as on LG's chamber page", async ({ page }) => {
@@ -82,8 +84,73 @@ test("Chamber 12's panel shows its runtime and downtime in LG's words", async ({
   const drawer = page.getByRole("dialog");
   await expect(drawer).toContainText("6 days 15 hrs");
   await expect(drawer).toContainText("5 days 15 hrs");
-  await expect(drawer).toContainText("Reported by the chamber in IOsense for this date range.");
+  await expect(drawer).not.toContainText("LGPLC_");
   await page.screenshot({ path: `${SHOTS}/23-chamber12-runtime.png` });
+});
+
+test("a chamber's tests are listed newest first, a page at a time", async ({ page }) => {
+  await replayIOsense(page);
+  await openSignedIn(page, `${NOW}&range=currentMonth`);
+  await page.getByTestId("gantt-row-LGPLC_A1").click();
+  const drawer = page.getByRole("dialog");
+  const total = Number((await drawer.getByRole("heading", { name: /^Tests \(\d+\)$/ }).textContent())!.match(/\d+/)![0]);
+  expect(total).toBeGreaterThan(50);
+  const pages = drawer.getByRole("navigation", { name: "Pages" });
+  const items = drawer.locator("li");
+  await expect(pages).toContainText(`1 – 10 of ${total}`);
+  await expect(items).toHaveCount(10);
+  await expect(pages.getByRole("button", { name: "Previous page" })).toBeDisabled();
+
+  await pages.getByRole("button", { name: "Next page" }).click();
+  await expect(pages).toContainText(`11 – 20 of ${total}`);
+  await pages.getByLabel("Items per page").selectOption("25");
+  await expect(pages).toContainText(`1 – 25 of ${total}`);
+  await expect(items).toHaveCount(25);
+  await page.screenshot({ path: `${SHOTS}/25-chamber-tests-paged.png` });
+});
+
+test("a chamber running many tests at once shows four rows of them until expanded", async ({ page }) => {
+  await replayIOsense(page);
+  await openSignedIn(page, `${NOW}&range=currentMonth&chamber=LGPLC_L1`);
+  const track = page.getByTestId("gantt-track-LGPLC_L1");
+  const more = page.getByRole("button", { name: /^\+\d+ more tests$/ });
+  const hidden = Number((await more.textContent())!.match(/\d+/)![0]);
+  const collapsed = await track.locator('[data-testid^="gantt-bar-"]').count();
+  expect((await track.boundingBox())!.height).toBeLessThanOrEqual(4 * 38 + 16 + 1);
+
+  await more.click();
+  await expect(page.getByRole("button", { name: "Show less" })).toHaveAttribute("aria-expanded", "true");
+  await expect(track.locator('[data-testid^="gantt-bar-"]')).toHaveCount(collapsed + hidden);
+  await page.getByRole("button", { name: "Show less" }).click();
+  await expect(track.locator('[data-testid^="gantt-bar-"]')).toHaveCount(collapsed);
+});
+
+test("a big range loads only the dates on screen", async ({ page }) => {
+  const { calls } = await replayIOsense(page);
+  await openSignedIn(page, `${NOW}&range=previous3Months`);
+  const logCalls = calls.filter((c) => c.path.includes("/LGEC/testLogs/"));
+  expect(logCalls.length).toBeGreaterThanOrEqual(12);
+  // 1 Jul – 30 Sep, widened to whole weeks (Mon 29 Jun – Sun 4 Oct, IST). No earlier "previous" period.
+  for (const c of logCalls) expect(c.body).toMatchObject({ startTime: "2026-06-28T18:30:00.000Z", endTime: "2026-10-04T18:30:00.000Z" });
+});
+
+test("while a new range loads, the current one stays as it is with a loading bar", async ({ page }) => {
+  const replay = await replayIOsense(page);
+  await openSignedIn(page, `${NOW}&range=currentMonth`);
+  await expect(page.getByTestId("gantt-header")).toContainText("Week 44");
+  replay.slowDown(1500);
+
+  await page.getByTestId("period-label").click();
+  await page.getByRole("option", { name: "Previous Month" }).click();
+  // October stays on screen, fully drawn, until September arrives.
+  await expect(page.getByRole("progressbar", { name: "Loading" })).toBeVisible();
+  await expect(page.getByTestId("gantt-header")).toContainText("Week 44");
+  await expect(page.getByTestId("gantt-row-LGPLC_A1")).not.toContainText("No data for this range");
+  await page.screenshot({ path: `${SHOTS}/26-loading-new-range.png` });
+
+  await expect(page.getByRole("progressbar", { name: "Loading" })).toBeHidden({ timeout: 15_000 });
+  await expect(page.getByTestId("gantt-header")).toContainText("Week 36");
+  await expect(page.getByTestId("gantt-header")).not.toContainText("Week 44");
 });
 
 test("a chamber IOsense doesn't answer for shows no data, never 0%; an idle one shows 0%", async ({ page }) => {

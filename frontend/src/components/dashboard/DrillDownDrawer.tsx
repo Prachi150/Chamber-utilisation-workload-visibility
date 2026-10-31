@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { ExternalLink } from "lucide-react";
 import type { DowntimeEvent, MachineTime, TestRun } from "@/types/domain";
 import { chamberWindowDetail, phaseOf, type Engine, type HeatmapRow } from "@/lib/utilisation/aggregate";
@@ -9,6 +9,7 @@ import type { Bucket, Range } from "@/lib/utilisation/periods";
 import { formatDateTime, formatDaysHours, formatDuration, formatHours, formatPct, formatWhen } from "@/lib/format";
 import { Drawer } from "@/components/ui/Drawer";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { Paginator } from "@/components/ui/Paginator";
 import { heatBin, StatusChip, Swatch } from "./visuals";
 
 /** Hooks into the host application's existing pages. Omit until routes are wired. */
@@ -43,7 +44,7 @@ export function DrillDownDrawer({ selection, engine, period, heatRows, machineTi
         open
         onClose={onClose}
         title={test?.testName ?? "Test"}
-        subtitle={test ? `${test.id} · ${engine.byId.get(test.chamberId)?.chamber.name}` : undefined}
+        subtitle={test ? engine.byId.get(test.chamberId)?.chamber.name : undefined}
         footer={test && navigation?.openTestDetail ? <HandOff label="Open Test Detail" onClick={() => navigation.openTestDetail!(test.id)} /> : undefined}
       >
         {test ? <TestSummary test={test} now={engine.now} onOpenChamber={() => onSelect({ kind: "chamber", chamberId: test.chamberId })} /> : <EmptyState title="Test not found" />}
@@ -58,6 +59,9 @@ export function DrillDownDrawer({ selection, engine, period, heatRows, machineTi
   const heatRow = heatRows.find((r) => r.chamber.id === chamber.id);
   const windowLabel = selection.kind === "cell" ? selection.bucket.longLabel : period.label;
   const phase = phaseOf(window, engine.now);
+  // "Right now" and the next booking need data around today, which is loaded only for ranges that reach it.
+  const { historyFrom, planningHorizon } = engine.dataset.coverage;
+  const coversNow = historyFrom <= engine.now && engine.now < planningHorizon;
 
   return (
     <Drawer
@@ -68,35 +72,36 @@ export function DrillDownDrawer({ selection, engine, period, heatRows, machineTi
       footer={navigation?.openChamberDetail ? <HandOff label="Open Chamber Detail" onClick={() => navigation.openChamberDetail!(chamber.id)} /> : undefined}
     >
       <div className="space-y-5">
-        <Section title="Chamber">
-          <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
-            <Field label="Device ID" value={chamber.id} />
-            {chamber.model && <Field label="Type" value={chamber.model} />}
-            {chamber.volumeM3 != null && <Field label="Volume" value={`${chamber.volumeM3} m³`} />}
-            {chamber.supportedTestTypes && <Field label="Supported tests" value={chamber.supportedTestTypes.join(", ")} wide />}
-            <Field
-              label="Right now"
-              value={
-                <span className="flex items-center gap-2">
-                  <StatusChip status={live.state} />
-                  {live.state === "running" && (
-                    <span className="truncate">
-                      {live.currentTest?.testName}
-                      {live.runningCount > 1 && <span className="text-ink-3"> +{live.runningCount - 1} more</span>}
-                    </span>
-                  )}
-                  {live.state === "down" && <span className="truncate">{live.currentDowntime?.note}</span>}
-                </span>
-              }
-              wide
-            />
-            <Field
-              label="Next available"
-              value={live.state === "idle" ? "Available now" : formatWhen(live.busyUntil, engine.now)}
-            />
-            <Field label="Next booking" value={live.nextTest ? formatWhen(live.nextTest.plannedStart, engine.now) : "No tests scheduled"} />
-          </dl>
-        </Section>
+        {coversNow && (
+          <Section title="Chamber">
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
+              {chamber.model && <Field label="Type" value={chamber.model} />}
+              {chamber.volumeM3 != null && <Field label="Volume" value={`${chamber.volumeM3} m³`} />}
+              {chamber.supportedTestTypes && <Field label="Supported tests" value={chamber.supportedTestTypes.join(", ")} wide />}
+              <Field
+                label="Right now"
+                value={
+                  <span className="flex items-center gap-2">
+                    <StatusChip status={live.state} />
+                    {live.state === "running" && (
+                      <span className="truncate">
+                        {live.currentTest?.testName}
+                        {live.runningCount > 1 && <span className="text-ink-3"> +{live.runningCount - 1} more</span>}
+                      </span>
+                    )}
+                    {live.state === "down" && <span className="truncate">{live.currentDowntime?.note}</span>}
+                  </span>
+                }
+                wide
+              />
+              <Field
+                label="Next available"
+                value={live.state === "idle" ? "Available now" : formatWhen(live.busyUntil, engine.now)}
+              />
+              <Field label="Next booking" value={live.nextTest ? formatWhen(live.nextTest.plannedStart, engine.now) : "No tests scheduled"} />
+            </dl>
+          </Section>
+        )}
 
         <Section title={selection.kind === "cell" ? "This time slot" : "This period"}>
           {stats.hasData ? (
@@ -105,7 +110,7 @@ export function DrillDownDrawer({ selection, engine, period, heatRows, machineTi
                 <Metric label="Utilisation" value={formatPct(stats.utilisation)} />
                 <Metric label="Occupied" value={formatHours(stats.occupiedHours)} />
                 <Metric label="Idle" value={formatHours(stats.idleHours)} />
-                {/* Sources with recorded downtime events (the demo) show them here; IOsense reports totals below instead. */}
+                {/* Recorded downtime events would show here; IOsense reports runtime/downtime totals below instead. */}
                 {!machineTime && <Metric label="Downtime" value={formatHours(stats.downtimeHours)} />}
               </div>
               <div className="mt-2.5 flex h-2.5 overflow-hidden rounded-[3px] bg-idle" aria-hidden>
@@ -114,11 +119,10 @@ export function DrillDownDrawer({ selection, engine, period, heatRows, machineTi
                 <span className="bg-other" style={{ width: `${(stats.otherOccupiedHours / stats.inServiceHours) * 100}%` }} />
                 <span className="ml-auto bg-downtime" style={{ width: `${(stats.downtimeHours / stats.inServiceHours) * 100}%` }} />
               </div>
-              <p className="mt-1.5 text-[11px] text-ink-3">Capacity {formatHours(stats.capacityHours)} in service during this window.</p>
               {machineTime && selection.kind === "chamber" && <ChamberRunDown figures={machineTime.byChamber[chamber.id] ?? null} note={machineTime.note} />}
             </>
           ) : (
-            <EmptyState compact title="No utilisation data" description="The chamber was not in service, or this window is outside data coverage." />
+            <EmptyState compact title="No utilisation data" />
           )}
           {selection.kind === "chamber" && heatRow && (
             <div className="mt-3">
@@ -153,30 +157,7 @@ export function DrillDownDrawer({ selection, engine, period, heatRows, machineTi
           {stats.tests.length === 0 ? (
             <EmptyState compact title="No tests in this window" />
           ) : (
-            <ul className="divide-y divide-line rounded border border-line">
-              {[...stats.tests]
-                .sort((a, b) => displaySpan(a).start - displaySpan(b).start)
-                .map((t) => (
-                  <li key={t.id}>
-                    <button
-                      type="button"
-                      onClick={() => onSelect({ kind: "test", testId: t.id })}
-                      className="flex w-full items-start justify-between gap-3 px-3 py-2 text-left outline-none hover:bg-brand-50 focus-visible:bg-brand-50"
-                    >
-                      <span className="min-w-0">
-                        <span className="block truncate text-xs font-medium text-ink">{t.testName}</span>
-                        <span className="block text-[11px] text-ink-3">
-                          {t.partName} · {t.productCategory}
-                        </span>
-                        <span className="tabular block text-[11px] text-ink-3">
-                          {formatDateTime(displaySpan(t).start, engine.now)} → {formatDateTime(displaySpan(t).end, engine.now)}
-                        </span>
-                      </span>
-                      <StatusChip status={t.status} />
-                    </button>
-                  </li>
-                ))}
-            </ul>
+            <TestList key={`${chamber.id}-${window.start}-${window.end}`} tests={stats.tests} now={engine.now} onSelect={(id) => onSelect({ kind: "test", testId: id })} />
           )}
         </Section>
 
@@ -191,6 +172,52 @@ export function DrillDownDrawer({ selection, engine, period, heatRows, machineTi
         )}
       </div>
     </Drawer>
+  );
+}
+
+/** A chamber's tests, newest first, a page at a time. */
+function TestList({ tests, now, onSelect }: { tests: TestRun[]; now: number; onSelect: (testId: string) => void }) {
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(10);
+  const sorted = [...tests].sort((a, b) => displaySpan(b).start - displaySpan(a).start);
+  const shown = sorted.slice(page * pageSize, (page + 1) * pageSize);
+  return (
+    <div className="space-y-2.5">
+      <ul className="divide-y divide-line rounded-md border border-line shadow-raised">
+        {shown.map((t) => (
+          <li key={t.id}>
+            <button
+              type="button"
+              onClick={() => onSelect(t.id)}
+              className="flex w-full items-start justify-between gap-3 px-3 py-2 text-left outline-none hover:bg-brand-50 focus-visible:bg-brand-50"
+            >
+              <span className="min-w-0">
+                <span className="block truncate text-xs font-medium text-ink">{t.testName}</span>
+                <span className="block text-[11px] text-ink-3">
+                  {t.partName} · {t.productCategory}
+                </span>
+                <span className="tabular block text-[11px] text-ink-3">
+                  {formatDateTime(displaySpan(t).start, now)} → {formatDateTime(displaySpan(t).end, now)}
+                </span>
+              </span>
+              <StatusChip status={t.status} />
+            </button>
+          </li>
+        ))}
+      </ul>
+      {tests.length > 10 && (
+        <Paginator
+          page={page}
+          pageSize={pageSize}
+          total={tests.length}
+          onPageChange={setPage}
+          onPageSizeChange={(size) => {
+            setPageSize(size);
+            setPage(0);
+          }}
+        />
+      )}
+    </div>
   );
 }
 
@@ -315,7 +342,7 @@ function ChamberRunDown({ figures, note }: { figures: { runHours: number; downHo
         <Metric label="Runtime" value={formatDaysHours(figures?.runHours)} />
         <Metric label="Downtime" value={formatDaysHours(figures?.downHours)} />
       </div>
-      <p className="mt-1.5 text-[11px] text-ink-3">{figures ? "Reported by the chamber in IOsense for this date range." : (note ?? "Not available for this date range.")}</p>
+      {!figures && <p className="mt-1.5 text-[11px] text-ink-3">{note ?? "Not available for this date range."}</p>}
     </div>
   );
 }

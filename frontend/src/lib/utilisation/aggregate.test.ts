@@ -115,3 +115,19 @@ describe("parallel tests in one chamber", () => {
     close(s.occupiedHours + s.otherOccupiedHours + s.idleHours + s.downtimeHours, 24);
   });
 });
+
+describe("a test stored as Completed with future dates", () => {
+  it("is counted once where it overlaps planned work, so utilisation stays within 100%", () => {
+    const H = 3_600_000;
+    const chamber = data.chambers[0];
+    const t0 = NOW + 24 * H; // tomorrow
+    const base = { chamberId: chamber.id, testType: "MP", productCategory: "AC - Air Conditioner", partName: "p", partNumber: "n", supplier: "s", quantity: 1 };
+    const done = { ...base, id: "done", testName: "done", plannedStart: t0, plannedEnd: t0 + 10 * H, actualStart: t0, actualEnd: t0 + 10 * H, status: "completed" as const };
+    const planned = { ...base, id: "planned", testName: "planned", plannedStart: t0, plannedEnd: t0 + 10 * H, status: "planned" as const };
+    const engine = createEngine({ ...data, chambers: [chamber], tests: [done, planned], downtime: [] }, ALL);
+    const s = chamberStats(engine, engine.byId.get(chamber.id)!, { start: t0, end: t0 + 10 * H });
+    close(s.occupiedHours, 10);
+    close(s.utilisation!, 100);
+    close(s.occupiedActualHours + s.occupiedPlannedHours, s.occupiedHours);
+  });
+});

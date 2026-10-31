@@ -23,6 +23,7 @@ export interface ReplayCall {
 export async function replayIOsense(page: Page, opts: { fail?: string[] } = {}) {
   const calls: ReplayCall[] = [];
   let expired = false;
+  let delayMs = 0;
   await page.route(`${API}/**`, async (route: Route) => {
     const req = route.request();
     if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
@@ -45,6 +46,7 @@ export async function replayIOsense(page: Page, opts: { fail?: string[] } = {}) 
       calls.push({ path, body, auth });
       if (auth !== `Bearer ${SESSION}` || expired) return reply({ success: false, errors: ["Invalid Authorization Bearer! please login again"] });
       if (opts.fail?.includes(body.devID)) return reply({ success: false, errors: ["Internal server error"] }, 500);
+      if (delayMs) await new Promise((resolve) => setTimeout(resolve, delayMs));
       return reply({ success: true, data: logs ? testLogsPage(body, Number(logs[1]), Number(logs[2])) : runDownTime(body.devID) });
     }
     return route.fulfill({ status: 404, headers: cors, body: "{}" });
@@ -54,6 +56,10 @@ export async function replayIOsense(page: Page, opts: { fail?: string[] } = {}) 
     /** From now on every call is rejected as an expired session. */
     expire: () => {
       expired = true;
+    },
+    /** From now on IOsense takes this long to answer each data call. */
+    slowDown: (ms: number) => {
+      delayMs = ms;
     },
   };
 }

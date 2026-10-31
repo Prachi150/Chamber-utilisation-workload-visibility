@@ -69,8 +69,24 @@ export const KNOWN_ROWS = {
   },
 } satisfies Record<string, RawTestLog>;
 
+/** Six samples tested together in Chamber 11, 12–16 Oct 2026 – more overlapping tests than a row shows at once. */
+export const BURST_ROWS: RawTestLog[] = Array.from({ length: 6 }, (_, k) => ({
+  _id: `LGPLC_L1-BURST-${k + 1}`,
+  devID: "LGPLC_L1",
+  testName: `Salt spray sample ${k + 1}`,
+  testType: "MP",
+  productCategory: "AC - Air Conditioner",
+  partName: "Outdoor unit panel",
+  partNumber: `EBR0000010${k}`,
+  supplierName: "INHOUSE",
+  startDateTime: "2026-10-12T04:00:00.000Z",
+  endDateTime: "2026-10-16T04:00:00.000Z",
+  plannedDuration: 96,
+  status: "Completed",
+}));
+
 function generate(): RawTestLog[] {
-  const rows: RawTestLog[] = [...Object.values(KNOWN_ROWS)];
+  const rows: RawTestLog[] = [...Object.values(KNOWN_ROWS), ...BURST_ROWS];
   CHAMBERS.forEach((chamber, i) => {
     if (chamber.devID === IDLE_CHAMBER) return;
     const r = random(i + 1);

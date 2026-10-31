@@ -47,9 +47,11 @@ export function ChamberUtilisationDashboard({ navigation }: Props) {
     [filters, clock.now],
   );
   const workload = useWorkloadData(period, clock.now);
+  // What is drawn: the period the loaded data belongs to. A newly picked range replaces it once its data is in.
+  const shown = workload.loadedPeriod ?? period;
 
   const engine = useMemo(() => (workload.data && filters ? createEngine(workload.data, filters, ACTIVE_DEFINITION) : null), [workload.data, filters]);
-  const model = useMemo(() => (engine && period ? buildDashboardModel(engine, period) : null), [engine, period]);
+  const model = useMemo(() => (engine && shown ? buildDashboardModel(engine, shown) : null), [engine, shown]);
 
   const selectChamber = useCallback((chamberId: string) => setSelection({ kind: "chamber", chamberId }), []);
   const selectTest = useCallback((testId: string) => setSelection({ kind: "test", testId }), []);
@@ -96,15 +98,15 @@ export function ChamberUtilisationDashboard({ navigation }: Props) {
 
   const busy = workload.isRefreshing;
   const now = clock.now;
-  const rangeKey = period ? `${period.start}-${period.end}` : "";
-  const timeScale: TimeScale = scaleChoice?.rangeKey === rangeKey ? scaleChoice.scale : period ? autoScale(period) : "day";
+  const rangeKey = shown ? `${shown.start}-${shown.end}` : "";
+  const timeScale: TimeScale = scaleChoice?.rangeKey === rangeKey ? scaleChoice.scale : shown ? autoScale(shown) : "day";
 
   const exportExcel = async () => {
-    if (!model || !period || !filters || now == null) return;
+    if (!model || !shown || !filters || now == null) return;
     setExporting(true);
     setExportError(null);
     try {
-      await exportWorkloadWorkbook({ rows: model.chamberRows, period, filters, definition: ACTIVE_DEFINITION, now, machineTime: workload.data?.machineTime });
+      await exportWorkloadWorkbook({ rows: model.chamberRows, period: shown, filters, definition: ACTIVE_DEFINITION, now, machineTime: workload.data?.machineTime });
     } catch (e) {
       setExportError(e instanceof Error ? e.message : "Export failed.");
     } finally {
@@ -136,7 +138,7 @@ export function ChamberUtilisationDashboard({ navigation }: Props) {
       <main className="mx-auto w-full max-w-[1720px] flex-1 px-4 pb-10 lg:px-6">
         {workload.status === "signin" ? (
           <SignInPanel reason={workload.error} onSignIn={signIn} portalUrl={source?.auth?.portalUrl} />
-        ) : !filters || !period || now == null || workload.isInitialLoad || (!model && workload.status !== "error") ? (
+        ) : !filters || !period || !shown || now == null || workload.isInitialLoad || (!model && workload.status !== "error") ? (
           <TimelineSkeleton />
         ) : !model ? (
           <div className="mt-4 rounded-md border border-line bg-surface">
@@ -153,7 +155,7 @@ export function ChamberUtilisationDashboard({ navigation }: Props) {
           </div>
         ) : (
           <>
-            <div className="relative z-30 -mx-4 border-b border-line bg-page px-4 py-2.5 lg:-mx-6 lg:px-6">
+            <div className="relative z-30 -mx-4 border-b border-line bg-surface px-4 py-2.5 shadow-raised lg:-mx-6 lg:px-6">
               <DashboardFilters
                 filters={filters}
                 chambers={workload.data?.chambers ?? []}
@@ -205,10 +207,10 @@ export function ChamberUtilisationDashboard({ navigation }: Props) {
               </p>
             )}
 
-            <div className="mt-3">
+            <div className="mt-4">
               <ChamberGantt
                 rows={model.chamberRows}
-                range={period}
+                range={shown}
                 now={now}
                 scale={timeScale}
                 onScaleChange={(scale) => setScaleChoice({ rangeKey, scale })}
@@ -224,7 +226,7 @@ export function ChamberUtilisationDashboard({ navigation }: Props) {
               <DrillDownDrawer
                 selection={selection}
                 engine={engine}
-                period={period}
+                period={shown}
                 heatRows={model.heatmap.rows}
                 machineTime={workload.data?.machineTime}
                 navigation={navigation}
@@ -259,7 +261,6 @@ function AppBar({ source, children }: { source: ChamberDataSource | null; childr
       <div className="mx-auto flex min-h-14 w-full max-w-[1720px] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2 lg:px-6">
         <div className="flex min-w-0 items-baseline gap-3">
           <h1 className="whitespace-nowrap text-[17px] font-semibold tracking-tight">Chamber Utilisation</h1>
-          <p className="hidden truncate text-[13px] text-white/60 lg:block">Capacity, workload and availability across reliability test chambers</p>
         </div>
         <div className="flex items-center gap-2.5">
           {source && (

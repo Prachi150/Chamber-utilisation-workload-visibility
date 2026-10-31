@@ -122,7 +122,9 @@ export function chamberStats(engine: Engine, idx: ChamberIndex, w: Range, collec
   stats.inServiceHours = (eff.end - eff.start) / HOUR_MS;
 
   // A chamber can hold several tests at once, so occupancy is the union of their
-  // time, never the sum. Actual (before now) and planned (after now) never overlap.
+  // time, never the sum. Actual time is normally before now and planned after it, but
+  // a row stored as "Completed" with future dates overlaps planned work, so the total
+  // is one union and planned counts only what actual time does not already cover.
   const matchedActual: Range[] = [];
   const matchedPlanned: Range[] = [];
   const anyTest: Range[] = [];
@@ -139,8 +141,8 @@ export function chamberStats(engine: Engine, idx: ChamberIndex, w: Range, collec
     if (collect && matches && touches) stats.tests.push(test);
   }
   stats.occupiedActualHours = unionHours(matchedActual);
-  stats.occupiedPlannedHours = unionHours(matchedPlanned);
-  stats.occupiedHours = stats.occupiedActualHours + stats.occupiedPlannedHours;
+  stats.occupiedHours = unionHours([...matchedActual, ...matchedPlanned]);
+  stats.occupiedPlannedHours = stats.occupiedHours - stats.occupiedActualHours;
   // Time used only by tests outside the active filters.
   stats.otherOccupiedHours = Math.max(0, unionHours(anyTest) - stats.occupiedHours);
   for (const { event, segments } of idx.downtime) {
