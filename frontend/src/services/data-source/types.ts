@@ -9,7 +9,7 @@ export interface ChamberDataSource {
   readonly auth?: {
     signIn(token: string): Promise<void>;
     signOut(): void;
-    /** A token passed in the link (e.g. `#sso=…`), consumed once. */
+    /** A token passed in the link (`?token=…`), consumed once. */
     takeTokenFromUrl(): string | null;
     /** Where users get a token (the source's own web app). */
     readonly portalUrl?: string;

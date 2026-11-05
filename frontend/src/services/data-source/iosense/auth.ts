@@ -65,11 +65,14 @@ export async function signIn(value: string): Promise<void> {
   setToken(json.token);
 }
 
-/** A link may carry the token as `#sso=<token>`; fragments never reach a server. Read once, then remove. */
+/** A link may carry the token as `?token=<token>`, IOsense's format. Read once, then removed from the address bar; the rest stays. */
 export function takeSsoFromUrl(): string | null {
   if (typeof window === "undefined") return null;
-  const match = window.location.hash.match(/(?:^#|&)sso=([^&]+)/);
-  if (!match) return null;
-  window.history.replaceState(null, "", window.location.pathname + window.location.search);
-  return decodeURIComponent(match[1]);
+  const params = new URLSearchParams(window.location.search);
+  const token = params.get("token");
+  if (!token) return null;
+  params.delete("token");
+  const rest = params.toString();
+  window.history.replaceState(null, "", window.location.pathname + (rest ? `?${rest}` : "") + window.location.hash);
+  return token;
 }

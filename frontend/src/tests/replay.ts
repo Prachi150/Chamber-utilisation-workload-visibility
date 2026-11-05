@@ -24,6 +24,7 @@ export async function replayIOsense(page: Page, opts: { fail?: string[] } = {}) 
   const calls: ReplayCall[] = [];
   let expired = false;
   let delayMs = 0;
+  let signInDelayMs = 0;
   let runDownDelayMs = 0;
   let runDownInFlight = 0;
   let mostRunDownAtOnce = 0;
@@ -38,6 +39,7 @@ export async function replayIOsense(page: Page, opts: { fail?: string[] } = {}) 
     if (sso) {
       calls.push({ path, body: null, auth: null });
       if (req.headers()["organisation"] !== "http://10.102.120.46") return reply({ success: false, errors: ["organisation header missing"] });
+      if (signInDelayMs) await new Promise((resolve) => setTimeout(resolve, signInDelayMs));
       return sso[1] === GOOD_SSO ? reply({ success: true, token: `Bearer ${SESSION}`, organisation: "x", userId: "u" }) : reply({ success: false, errors: ["Invalid SSO token"] });
     }
 
@@ -73,6 +75,10 @@ export async function replayIOsense(page: Page, opts: { fail?: string[] } = {}) 
     expire: () => {
       expired = true;
     },
+    /** From now on IOsense takes this long to check an SSO token. */
+    slowSignIn: (ms: number) => {
+      signInDelayMs = ms;
+    },
     /** From now on IOsense takes this long to answer each data call. */
     slowDown: (ms: number) => {
       delayMs = ms;
@@ -87,10 +93,10 @@ export async function replayIOsense(page: Page, opts: { fail?: string[] } = {}) 
 }
 
 /**
- * Opens the dashboard signed in through a `#sso=` link (call replayIOsense first).
+ * Opens the dashboard signed in through a `?token=` link (call replayIOsense first).
  * `query` is the URL query, e.g. "now=2026-10-01T10:00&range=today".
  */
 export async function openSignedIn(page: Page, query: string) {
-  await page.goto(`/?${query}#sso=${GOOD_SSO}`);
+  await page.goto(`/?${query}&token=${GOOD_SSO}`);
   await expect(page.locator("#test-timeline")).toBeVisible();
 }

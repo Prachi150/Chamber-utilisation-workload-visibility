@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, FileSpreadsheet, Filter, Info, Loader2, LogOut, RefreshCw } from "lucide-react";
 import { useDashboardFilters } from "@/hooks/useDashboardFilters";
 import { useReferenceClock, useWorkloadData } from "@/hooks/useWorkloadData";
@@ -17,13 +17,34 @@ import { DrillDownDrawer, type ChamberLink, type DrillSelection } from "./DrillD
 import { ChamberGantt } from "./ChamberGantt";
 import { SignInPanel } from "./SignInPanel";
 
+/** Signs in from a `?token=` link, if there is one. Resolves to why it failed, if it did. */
+async function signInFromLink(source: ChamberDataSource): Promise<string | null> {
+  const token = source.auth?.takeTokenFromUrl();
+  if (!token) return null;
+  try {
+    await source.auth?.signIn(token);
+    return null;
+  } catch (e) {
+    return e instanceof Error ? e.message : "Sign-in failed.";
+  }
+}
+
 export function ChamberUtilisationDashboard() {
-  // Set on the client once the site's dashboard-config.json (the IOsense address) is read,
-  // so server and client render the same first frame.
+  // Set on the client once the site's dashboard-config.json (the IOsense address) is read and any
+  // `?token=` link has signed in: nothing loads, or asks to sign in, before that.
   const [source, setSource] = useState<ChamberDataSource | null>(null);
+  const [linkError, setLinkError] = useState<string | null>(null);
+  const linkSignIn = useRef<Promise<string | null> | null>(null);
   useEffect(() => {
     let alive = true;
-    loadRuntimeConfig().then(() => alive && setSource(getDataSource()));
+    loadRuntimeConfig().then(async () => {
+      const ds = getDataSource();
+      linkSignIn.current ??= signInFromLink(ds); // once, even if React re-runs this effect
+      const error = await linkSignIn.current;
+      if (!alive) return;
+      setLinkError(error);
+      setSource(ds);
+    });
     return () => {
       alive = false;
     };
@@ -64,12 +85,7 @@ export function ChamberUtilisationDashboard() {
     [engine],
   );
 
-  // A live link may carry the SSO token as #sso=…; exchange it once, then load.
   const retry = workload.retry;
-  useEffect(() => {
-    const token = source?.auth?.takeTokenFromUrl();
-    if (token) source?.auth?.signIn(token).then(retry, () => retry());
-  }, [source, retry]);
   const signIn = useCallback(
     async (token: string) => {
       await source?.auth?.signIn(token);
@@ -134,7 +150,8 @@ export function ChamberUtilisationDashboard() {
       </AppBar>
       <main className="mx-auto w-full max-w-[1720px] flex-1 px-4 pb-10 lg:px-6">
         {workload.status === "signin" ? (
-          <SignInPanel reason={workload.error} onSignIn={signIn} portalUrl={source?.auth?.portalUrl} />
+          // Why the link's token failed matters only until something has loaded.
+          <SignInPanel reason={(workload.data ? null : linkError) ?? workload.error} onSignIn={signIn} portalUrl={source?.auth?.portalUrl} />
         ) : !filters || !period || !shown || now == null || workload.isInitialLoad || (!model && workload.status !== "error") ? (
           <TimelineSkeleton />
         ) : !model ? (

@@ -73,7 +73,8 @@ After sign-in, the page shows the green **IOsense live** badge, all 12 chambers,
 
 - **An SSO token works only once.** Each new sign-in needs a new token.
 - **The session belongs to one browser tab.** Closing the tab, or pressing **Sign out**, ends it.
-- **Linking from IOsense:** a link to `http://<server>:8424/#sso=<SSO token>` signs the user in straight away. The dashboard then removes the token from the address bar. A plain link to `http://<server>:8424/` opens the sign-in card.
+- **Linking from IOsense:** a link to `http://<server>:8424/?token=<SSO token>` signs the user in straight away. The dashboard then removes the token from the address bar. If the token is rejected, the sign-in card appears with the reason. A plain link to `http://<server>:8424/` opens the sign-in card.
+- **Use only the one-time SSO token in links,** never a session token (the long one starting `eyJ`). The address can stay in the browser's history, and a session token would remain usable from there until it expires.
 
 ## Settings (no rebuild needed)
 

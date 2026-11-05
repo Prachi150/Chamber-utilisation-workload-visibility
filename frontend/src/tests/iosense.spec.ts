@@ -321,15 +321,49 @@ test("an expired session returns to sign-in; Sign out clears the session", async
   await expect(page.getByText(/session has expired or was rejected/)).toBeVisible();
 });
 
-test("a link carrying #sso= signs in without the form and drops the token from the address bar", async ({ page }) => {
-  await replayIOsense(page);
-  await page.goto(`/?${NOW}#sso=${GOOD_SSO}`);
+test("a ?token= link signs in first, never showing the sign-in card, and leaves only the token out of the address", async ({ page }) => {
+  // Remembers if the sign-in card is ever on screen, even for a moment.
+  await page.addInitScript(() => {
+    new MutationObserver(() => {
+      if (document.body?.textContent?.includes("Sign in to IOsense")) (window as unknown as { sawSignIn?: boolean }).sawSignIn = true;
+    }).observe(document, { childList: true, subtree: true });
+  });
+  const replay = await replayIOsense(page);
+  replay.slowSignIn(800);
+  await page.goto(`/?${NOW}&range=currentMonth&token=${GOOD_SSO}`);
   await expect(rows(page)).toHaveCount(12);
-  expect(page.url()).not.toContain("sso=");
+  expect(await page.evaluate(() => (window as unknown as { sawSignIn?: boolean }).sawSignIn)).toBeUndefined();
+  expect(page.url()).not.toContain("token=");
+  expect(page.url()).toContain("range=currentMonth");
+  expect(await page.evaluate(() => sessionStorage.getItem("chamberUtil.iosense.accessToken"))).toBe(SESSION);
+
+  // The token works once, so a reload must not ask for it again.
+  await page.reload();
+  await expect(rows(page)).toHaveCount(12);
+  expect(replay.calls.filter((c) => c.path.includes("/retrieve-sso-token/"))).toHaveLength(1);
 
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("heading", { name: "Sign in to IOsense" })).toBeVisible();
   expect(await page.evaluate(() => sessionStorage.getItem("chamberUtil.iosense.accessToken"))).toBeNull();
+});
+
+test("a ?token= link with a rejected token shows the sign-in card and why", async ({ page }) => {
+  await replayIOsense(page);
+  await page.goto(`/?${NOW}&token=wrong`);
+  await expect(page.getByRole("heading", { name: "Sign in to IOsense" })).toBeVisible();
+  await expect(page.getByText("SSO token was not accepted: Invalid SSO token")).toBeVisible();
+  expect(page.url()).not.toContain("token=");
+
+  await page.getByLabel("SSO token").fill(GOOD_SSO);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(rows(page)).toHaveCount(12);
+});
+
+test("the old #sso= link format no longer signs in", async ({ page }) => {
+  const { calls } = await replayIOsense(page);
+  await page.goto(`/?${NOW}#sso=${GOOD_SSO}`);
+  await expect(page.getByRole("heading", { name: "Sign in to IOsense" })).toBeVisible();
+  expect(calls.filter((c) => c.path.includes("/retrieve-sso-token/"))).toHaveLength(0);
 });
 
 /* ------------------------------------------------------------------ */
