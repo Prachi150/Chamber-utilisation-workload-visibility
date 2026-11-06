@@ -16,7 +16,7 @@ const duration = (ms: number) => (ms >= 60_000 ? `${ms / 60_000} min` : `${ms / 
 /** One authenticated PUT. Every failure becomes an Error; a rejected session becomes AuthRequiredError. */
 async function put<T>(path: string, body: unknown, signal?: AbortSignal, timeoutMs = CALL_TIMEOUT_MS): Promise<T> {
   const token = getToken();
-  if (!token) throw new AuthRequiredError("Sign in with your IOsense SSO token to load live data.");
+  if (!token) throw new AuthRequiredError("This page was opened without an IOsense sign-in token.");
   // Aborts on the caller's signal or after timeoutMs, whichever comes first.
   const call = new AbortController();
   const timer = setTimeout(() => call.abort(), timeoutMs);
@@ -56,7 +56,7 @@ async function put<T>(path: string, body: unknown, signal?: AbortSignal, timeout
   const error = iosenseError(json, `IOsense ${path} returned HTTP ${res.status}`);
   // An expired session can come back as HTTP 200 with {"success":false,"errors":["Invalid Authorization Bearer! …"]}.
   if (res.status === 401 || res.status === 403 || /authori[sz]ation|authentication|log+ing-?in/i.test(error)) {
-    throw new AuthRequiredError(`Your IOsense session has expired or was rejected (${error}). Sign in again.`);
+    throw new AuthRequiredError(`Your IOsense session has expired or was rejected (${error}). Open the dashboard from IOsense again.`);
   }
   if (!res.ok || !json || json.success === false || json.data === undefined) throw new Error(error);
   return json.data;

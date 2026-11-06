@@ -4,7 +4,7 @@ import { AuthRequiredError } from "../errors";
 import { CHAMBER_SENSORS, CHAMBERS, chamberPageUrl, IOSENSE } from "./config";
 import { toChamber, toReadings, toTestRuns, type RawTestLog } from "./adapter";
 import { fetchLatestReadings, fetchRunDownTime, fetchTestLogs } from "./source";
-import { clearToken, signIn, takeSsoFromUrl } from "./auth";
+import { signIn, takeSsoFromUrl } from "./auth";
 import { keepRunDown, keptRunDown, runDownPieces } from "./runDownStore";
 
 /** Set and actual temperature and humidity, as on LG's Overview cards. */
@@ -25,7 +25,6 @@ function failureNote(failed: { index: number; reason: string }[]): string | unde
 export const iosenseLiveSource: ChamberDataSource = {
   auth: {
     signIn,
-    signOut: clearToken,
     takeTokenFromUrl: takeSsoFromUrl,
     get portalUrl() {
       return IOSENSE.organisation;

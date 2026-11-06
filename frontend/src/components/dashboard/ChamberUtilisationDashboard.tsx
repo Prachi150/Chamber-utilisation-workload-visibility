@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, FileSpreadsheet, Filter, Info, Loader2, LogOut, RefreshCw } from "lucide-react";
+import { AlertTriangle, FileSpreadsheet, Filter, Info, Loader2, RefreshCw } from "lucide-react";
 import { useDashboardFilters } from "@/hooks/useDashboardFilters";
 import { useReferenceClock, useWorkloadData } from "@/hooks/useWorkloadData";
 import { buildDashboardModel, chamberWindowDetail, createEngine } from "@/lib/utilisation/aggregate";
@@ -15,7 +15,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { DashboardFilters } from "./DashboardFilters";
 import { DrillDownDrawer, type ChamberLink, type DrillSelection } from "./DrillDownDrawer";
 import { ChamberGantt } from "./ChamberGantt";
-import { SignInPanel } from "./SignInPanel";
+import { SignInRequired } from "./SignInRequired";
 
 /** Signs in from a `?token=` link, if there is one. Resolves to why it failed, if it did. */
 async function signInFromLink(source: ChamberDataSource): Promise<string | null> {
@@ -86,22 +86,11 @@ export function ChamberUtilisationDashboard() {
   );
 
   const retry = workload.retry;
-  const signIn = useCallback(
-    async (token: string) => {
-      await source?.auth?.signIn(token);
-      retry();
-    },
-    [source, retry],
-  );
   // Moves the clock to now and always reloads, even within the same minute.
   const refresh = useCallback(() => {
     clock.refresh();
     retry();
   }, [clock, retry]);
-  const signOut = useCallback(() => {
-    source?.auth?.signOut();
-    retry();
-  }, [source, retry]);
 
   // Filter choices come from the data, so they always match the source's own wording.
   const options = useMemo(() => {
@@ -142,16 +131,11 @@ export function ChamberUtilisationDashboard() {
         <button type="button" onClick={refresh} disabled={workload.status === "loading"} className={BAR_BUTTON}>
           <RefreshCw size={13} className={workload.status === "loading" ? "animate-spin" : ""} /> Refresh
         </button>
-        {source?.auth && workload.status !== "signin" && (
-          <button type="button" onClick={signOut} className={BAR_BUTTON}>
-            <LogOut size={13} /> Sign out
-          </button>
-        )}
       </AppBar>
       <main className="mx-auto w-full max-w-[1720px] flex-1 px-4 pb-10 lg:px-6">
         {workload.status === "signin" ? (
           // Why the link's token failed matters only until something has loaded.
-          <SignInPanel reason={(workload.data ? null : linkError) ?? workload.error} onSignIn={signIn} portalUrl={source?.auth?.portalUrl} />
+          <SignInRequired reason={(workload.data ? null : linkError) ?? workload.error} portalUrl={source?.auth?.portalUrl} />
         ) : !filters || !period || !shown || now == null || workload.isInitialLoad || (!model && workload.status !== "error") ? (
           <TimelineSkeleton />
         ) : !model ? (

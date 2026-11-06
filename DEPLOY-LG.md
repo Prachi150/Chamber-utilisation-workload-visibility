@@ -31,7 +31,7 @@ The package is `chamber-utilisation-lg.tar.gz`. It contains `site/` (the dashboa
    node ~/chamber-utilisation-lg/serve.mjs
    ```
    It prints the address, for example `http://10.102.120.46:8424/`. Press Ctrl+C to stop it.
-3. **Check it from an LG PC.** Open `http://<server>:8424/`. The **Sign in to IOsense** card should appear.
+3. **Check it from an LG PC.** Open `http://<server>:8424/`. Without a token in the address, it should say **Open this dashboard from IOsense**. To see the dashboard itself, follow the steps under [Signing in](#signing-in).
 4. **Keep it running** after you log out and after a reboot, with one of these:
    - **pm2** (if `pm2 -v` works):
      ```sh
@@ -65,15 +65,21 @@ To use a different port, start the server with `PORT=<port> node serve.mjs`.
 
 ## Signing in
 
-1. Open `http://<server>:8424/`.
-2. In IOsense, go to **Profile → Generate Token** and copy the **SSO token**. The **Open IOsense** link on the sign-in card opens IOsense in a new tab.
-3. Paste the token and press **Sign in**.
+The dashboard has no sign-in form. It signs in **only from the token in its address**:
 
-After sign-in, the page shows the green **IOsense live** badge, all 12 chambers, and each chamber's runtime and downtime.
+```
+http://<server>:8424/?token=<SSO token>
+```
 
-- **An SSO token works only once.** Each new sign-in needs a new token.
-- **The session belongs to one browser tab.** Closing the tab, or pressing **Sign out**, ends it.
-- **Linking from IOsense:** a link to `http://<server>:8424/?token=<SSO token>` signs the user in straight away. The dashboard then removes the token from the address bar. If the token is rejected, the sign-in card appears with the reason. A plain link to `http://<server>:8424/` opens the sign-in card.
+- **When IOsense opens the dashboard,** it adds the token itself, so users go straight to the dashboard.
+- **To open it by hand** (for example to test it): in IOsense, go to **Profile → Generate Token**, copy the **SSO token**, and open the address above with it.
+
+After sign-in, the page shows all 12 chambers and each chamber's runtime and downtime.
+
+- **The token is removed from the address bar** as soon as it is read; any other part of the address stays.
+- **An SSO token works only once.** Reloading the page keeps the session, but a new link needs a new token.
+- **The session belongs to one browser tab** and ends when the tab is closed. There is no Sign out button; signing out belongs to IOsense.
+- **Without a valid token**, the page says **Open this dashboard from IOsense**, with the reason underneath. The reason is one of: no token in the link, the token was not accepted, or the session has expired.
 - **Use only the one-time SSO token in links,** never a session token (the long one starting `eyJ`). The address can stay in the browser's history, and a session token would remain usable from there until it expires.
 
 ## Settings (no rebuild needed)
@@ -141,8 +147,9 @@ Users see the new version the next time they reload the page.
 | The page doesn't open | On the server, run `curl -I http://localhost:8424/`. If it shows `200 OK`, a firewall is blocking port 8424 between the PC and the server. If not, the server isn't running: check `pm2 logs chamber-utilisation` or `journalctl -u chamber-utilisation`. |
 | `Port 8424 is already in use` | Another program is using the port. Start on another one with `PORT=<port> node serve.mjs` and use that port in links. |
 | "Could not reach IOsense at http://10.102.120.46:3002" | This PC can't reach the IOsense API. Check that IOsense opens on this PC, and that the dashboard address starts with `http://`, not `https://`. |
-| "SSO token was not accepted" | The token has already been used or has expired. Generate a new one. |
-| The sign-in card comes back after a while | The IOsense session has expired. Sign in again with a new SSO token. |
+| "The link's sign-in token was not accepted" | The token has already been used or has expired. Open the dashboard from IOsense again, or use a newly generated SSO token. |
+| "Open this dashboard from IOsense" after a while | The IOsense session has expired. Open the dashboard from IOsense again. |
+| "This page was opened without an IOsense sign-in token" | The address has no `?token=`. Open the dashboard from IOsense, or add a token as shown under [Signing in](#signing-in). |
 | A chamber shows "No data for this range" | IOsense didn't answer for that chamber. A note at the top of the page names the chamber and gives the reason. |
 | `Runtime —` under a chamber | IOsense returned no runtime or downtime for that chamber in the selected range. |
 | The old version still shows after an update | Reload with Ctrl+F5. |

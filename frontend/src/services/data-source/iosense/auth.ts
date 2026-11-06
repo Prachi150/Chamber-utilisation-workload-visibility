@@ -23,14 +23,6 @@ export const setToken = (token: string) => {
   }
 };
 
-export const clearToken = () => {
-  try {
-    sessionStorage.removeItem(KEY);
-  } catch {
-    /* nothing to clear */
-  }
-};
-
 /** IOsense error bodies look like {"success":false,"errors":["…"]} – sometimes with HTTP 200. */
 export function iosenseError(json: unknown, fallback: string): string {
   const j = json as { errors?: unknown; message?: unknown } | null;
@@ -45,7 +37,7 @@ export const looksLikeSessionToken = (v: string) => /^(Bearer\s+)?eyJ/i.test(v.t
 /** Accepts an SSO token (exchanged) or, for debugging, a pasted session token (stored as is). */
 export async function signIn(value: string): Promise<void> {
   const token = value.trim();
-  if (!token) throw new Error("Paste your IOsense SSO token.");
+  if (!token) throw new Error("The link has no sign-in token.");
   if (looksLikeSessionToken(token)) {
     setToken(token);
     return;
@@ -60,7 +52,7 @@ export async function signIn(value: string): Promise<void> {
   }
   const json = (await res.json().catch(() => null)) as { success?: boolean; token?: string } | null;
   if (!res.ok || !json?.success || typeof json.token !== "string") {
-    throw new Error(`SSO token was not accepted: ${iosenseError(json, `HTTP ${res.status}`)}`);
+    throw new Error(`The link's sign-in token was not accepted: ${iosenseError(json, `HTTP ${res.status}`)}`);
   }
   setToken(json.token);
 }

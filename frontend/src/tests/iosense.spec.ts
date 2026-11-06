@@ -19,23 +19,27 @@ test.use({ timezoneId: "Asia/Kolkata" });
 
 const rows = (page: Page) => page.locator('[data-testid^="gantt-row-"]');
 
-test("asks for an SSO token, exchanges it, then loads every chamber with paging", async ({ page }) => {
+test("signs in only from the link's ?token=, then loads every chamber with paging", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   const { calls } = await replayIOsense(page);
+  // Opened without a token: a message, and nothing to type a token into.
   await page.goto(`/?${NOW}&range=currentMonth`);
-  await expect(page.getByRole("heading", { name: "Sign in to IOsense" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Open this dashboard from IOsense" })).toBeVisible();
+  await expect(page.getByText("This page was opened without an IOsense sign-in token.")).toBeVisible();
+  await expect(page.getByRole("textbox")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /sign in/i })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Open IOsense" })).toHaveAttribute("href", "http://10.102.120.46");
   await page.screenshot({ path: `${SHOTS}/21-iosense-sign-in.png` });
 
-  await page.getByLabel("SSO token").fill("wrong");
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.locator("form").getByRole("alert")).toContainText("SSO token was not accepted: Invalid SSO token");
+  // A rejected token says why.
+  await page.goto(`/?${NOW}&range=currentMonth&token=wrong`);
+  await expect(page.getByText("The link's sign-in token was not accepted: Invalid SSO token")).toBeVisible();
 
-  await page.getByLabel("SSO token").fill(GOOD_SSO);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.goto(`/?${NOW}&range=currentMonth&token=${GOOD_SSO}`);
   await expect(rows(page)).toHaveCount(12);
+  await expect(page.getByRole("button", { name: "Sign out" })).toHaveCount(0);
   await expect(page.getByTestId("gantt-row-LGPLC_J1")).toContainText("Chamber 01");
 
   // All 12 chambers, in the Overview's order and names.
@@ -306,7 +310,7 @@ test("Refresh reloads from IOsense, even twice within the same minute", async ({
   await expect(rows(page)).toHaveCount(12);
 });
 
-test("an expired session returns to sign-in; Sign out clears the session", async ({ page }) => {
+test("an expired session asks to open the dashboard from IOsense again", async ({ page }) => {
   const replay = await replayIOsense(page);
   await openSignedIn(page, NOW);
   await expect(rows(page)).toHaveCount(12);
@@ -317,15 +321,16 @@ test("an expired session returns to sign-in; Sign out clears the session", async
   replay.expire();
   await page.getByTestId("period-label").click();
   await page.getByRole("option", { name: "Previous Month" }).click();
-  await expect(page.getByRole("heading", { name: "Sign in to IOsense" })).toBeVisible();
-  await expect(page.getByText(/session has expired or was rejected/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Open this dashboard from IOsense" })).toBeVisible();
+  await expect(page.getByText(/session has expired or was rejected .*Open the dashboard from IOsense again/)).toBeVisible();
+  await expect(page.getByRole("textbox")).toHaveCount(0);
 });
 
-test("a ?token= link signs in first, never showing the sign-in card, and leaves only the token out of the address", async ({ page }) => {
-  // Remembers if the sign-in card is ever on screen, even for a moment.
+test("a ?token= link signs in first, never showing the sign-in message, and leaves only the token out of the address", async ({ page }) => {
+  // Remembers if the sign-in message is ever on screen, even for a moment.
   await page.addInitScript(() => {
     new MutationObserver(() => {
-      if (document.body?.textContent?.includes("Sign in to IOsense")) (window as unknown as { sawSignIn?: boolean }).sawSignIn = true;
+      if (document.body?.textContent?.includes("Open this dashboard from IOsense")) (window as unknown as { sawSignIn?: boolean }).sawSignIn = true;
     }).observe(document, { childList: true, subtree: true });
   });
   const replay = await replayIOsense(page);
@@ -341,28 +346,23 @@ test("a ?token= link signs in first, never showing the sign-in card, and leaves 
   await page.reload();
   await expect(rows(page)).toHaveCount(12);
   expect(replay.calls.filter((c) => c.path.includes("/retrieve-sso-token/"))).toHaveLength(1);
-
-  await page.getByRole("button", { name: "Sign out" }).click();
-  await expect(page.getByRole("heading", { name: "Sign in to IOsense" })).toBeVisible();
-  expect(await page.evaluate(() => sessionStorage.getItem("chamberUtil.iosense.accessToken"))).toBeNull();
 });
 
-test("a ?token= link with a rejected token shows the sign-in card and why", async ({ page }) => {
+test("a ?token= link with a rejected token says why; a new link from IOsense then works", async ({ page }) => {
   await replayIOsense(page);
   await page.goto(`/?${NOW}&token=wrong`);
-  await expect(page.getByRole("heading", { name: "Sign in to IOsense" })).toBeVisible();
-  await expect(page.getByText("SSO token was not accepted: Invalid SSO token")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Open this dashboard from IOsense" })).toBeVisible();
+  await expect(page.getByText("The link's sign-in token was not accepted: Invalid SSO token")).toBeVisible();
   expect(page.url()).not.toContain("token=");
 
-  await page.getByLabel("SSO token").fill(GOOD_SSO);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.goto(`/?${NOW}&token=${GOOD_SSO}`);
   await expect(rows(page)).toHaveCount(12);
 });
 
 test("the old #sso= link format no longer signs in", async ({ page }) => {
   const { calls } = await replayIOsense(page);
   await page.goto(`/?${NOW}#sso=${GOOD_SSO}`);
-  await expect(page.getByRole("heading", { name: "Sign in to IOsense" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Open this dashboard from IOsense" })).toBeVisible();
   expect(calls.filter((c) => c.path.includes("/retrieve-sso-token/"))).toHaveLength(0);
 });
 
@@ -390,10 +390,9 @@ test.describe("LG package", () => {
     });
     await replayIOsense(page);
     await page.goto(`/?${NOW}&range=currentMonth`);
-    await expect(page.getByRole("heading", { name: "Sign in to IOsense" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Open this dashboard from IOsense" })).toBeVisible();
 
-    await page.getByLabel("SSO token").fill(GOOD_SSO);
-    await page.getByRole("button", { name: "Sign in" }).click();
+    await page.goto(`/?${NOW}&range=currentMonth&token=${GOOD_SSO}`);
     await expect(rows(page)).toHaveCount(12);
     await expect(page.getByTestId("gantt-row-LGPLC_J1")).toContainText("Chamber 01");
     await expect(page.getByTestId("gantt-row-LGPLC_A1")).toContainText("Downtime 5d 15h");

@@ -1,6 +1,6 @@
 # IOsense integration – Chamber Utilisation (LG reliability lab)
 
-Data comes from LG's on-prem IOsense (`http://10.102.120.46:3002`), which is reachable only inside the LG network. The browser reads it **live**, after the user signs in with an IOsense SSO token. The dashboard has no built-in data, so outside LG's network it shows only the sign-in card. The pattern follows `IOSENSE_INTEGRATION_GUIDE.md` (RTMS): one config file, SSO sign-in, a static site.
+Data comes from LG's on-prem IOsense (`http://10.102.120.46:3002`), which is reachable only inside the LG network. The browser reads it **live**, signed in with the IOsense SSO token in the page's address (`?token=`); there is no sign-in form. The dashboard has no built-in data, so outside LG's network it shows only the "Open this dashboard from IOsense" message. The pattern follows `IOSENSE_INTEGRATION_GUIDE.md` (RTMS): one config file, SSO sign-in, a static site.
 
 Code: `frontend/src/services/data-source/iosense/` (`config.ts`, `auth.ts`, `source.ts`, `adapter.ts`, `iosenseDataSource.ts`).
 
@@ -97,4 +97,4 @@ Full guide: [DEPLOY-LG.md](DEPLOY-LG.md). In short:
 - `npm run package:lg` (in `frontend/`) builds the static site (`output: "export"`) and writes `frontend/release/chamber-utilisation-lg.tar.gz`. It holds the site, `serve.mjs` (a Node web server with no dependencies, port 8424) and the guide.
 - `dashboard-config.json` next to the page holds the IOsense addresses (`iosenseApiUrl`, `iosenseOrganisation`). It is read at runtime, so a site can change them without a rebuild; it overrides `NEXT_PUBLIC_IOSENSE_*` from the build.
 - Serve over **http inside the LG network**. The API is http, so an https page cannot call it (mixed content).
-- Users sign in with an SSO token, or follow a link of the form `http://<host>:8424/?token=<token>`, the format IOsense uses. The link signs in before anything loads, and the token is removed from the address bar after use. The address reaches the web server and can stay in browser history, so links carry only the one-time SSO token, never a session token. `serve.mjs` does not log addresses.
+- Users sign in only through a link of the form `http://<host>:8424/?token=<token>`, the format IOsense uses when it opens the dashboard. There is no sign-in form and no Sign out. The link signs in before anything loads, and the token is removed from the address bar after use. The address reaches the web server and can stay in browser history, so links carry only the one-time SSO token, never a session token. `serve.mjs` does not log addresses.
