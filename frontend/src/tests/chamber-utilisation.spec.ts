@@ -146,7 +146,7 @@ test("date range picker: presets apply in one click, custom range in two clicks 
   await open(page);
   const trigger = page.getByTestId("period-label");
   const picker = page.getByRole("dialog", { name: "Select date range" });
-  await expect(trigger).toHaveText("Current Week·28 Sep – 04 Oct 2026");
+  await expect(trigger).toHaveText("Duration:Current Week28 Sep – 04 Oct 2026");
 
   // Preset: one click applies and closes.
   await trigger.click();
@@ -162,7 +162,7 @@ test("date range picker: presets apply in one click, custom range in two clicks 
   await picker.getByRole("gridcell", { name: "Monday, 14 September 2026" }).click();
   await picker.getByRole("gridcell", { name: "Wednesday, 16 September 2026" }).click();
   await picker.getByRole("button", { name: "Apply" }).click();
-  await expect(trigger).toHaveText("14 Sep – 16 Sep 2026");
+  await expect(trigger).toHaveText("Duration:Custom14 Sep – 16 Sep 2026");
   await expect(timeline(page)).toContainText("Mon, 14 Sep 2026");
   await expect(timeline(page)).toContainText("Wed, 16 Sep 2026");
 
@@ -173,7 +173,7 @@ test("date range picker: presets apply in one click, custom range in two clicks 
   await picker.getByLabel("End date").fill("2026-10-01");
   await picker.getByLabel("End time").fill("14:00");
   await picker.getByRole("button", { name: "Apply" }).click();
-  await expect(trigger).toHaveText("01 Oct 2026, 08:00 – 14:00");
+  await expect(trigger).toHaveText("Duration:Custom01 Oct 2026, 08:00 – 14:00");
   expect(page.url()).toContain("from=2026-10-01T08%3A00");
 
   // Invalid input blocks Apply.
@@ -207,7 +207,7 @@ test("date picker stays above the timeline's sticky header", async ({ page }) =>
 test("chamber filter picks any combination of chambers and persists in the URL", async ({ page }) => {
   await open(page);
   const rows = page.locator('[data-testid^="gantt-row-"]');
-  const trigger = page.getByRole("button", { name: /^Chamber All chambers/ });
+  const trigger = page.getByRole("button", { name: /^Chamber All$/ });
   await trigger.click();
   const panel = page.getByRole("dialog", { name: "Select chambers" });
 
@@ -238,7 +238,7 @@ test("chamber filter picks any combination of chambers and persists in the URL",
   await expect(rows).toHaveCount(3);
   await page.getByRole("button", { name: "Reset" }).click();
   await expect(rows).toHaveCount(12);
-  await expect(page.getByRole("button", { name: /^Chamber All chambers/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Chamber All$/ })).toBeVisible();
 
   // Links from before multi-select (a single id) still work.
   await open(page, "chamber=LGPLC_K1");

@@ -1,5 +1,6 @@
 "use client";
 
+import { TRIGGER, TRIGGER_ACTIVE } from "@/components/ui/Controls";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, Search, X } from "lucide-react";
 import type { Chamber } from "@/types/domain";
@@ -63,34 +64,32 @@ export function ChamberMultiSelect({ chambers, value, onChange }: Props) {
     commit(next);
   };
 
-  const label = isAll ? "All chambers" : value.length === 1 ? (chambers.find((c) => c.id === value[0])?.name ?? "1 chamber") : `${value.length} chambers`;
+  const label = isAll ? "All" : value.length === 1 ? (chambers.find((c) => c.id === value[0])?.name ?? "1 chamber") : `${value.length} chambers`;
 
   return (
-    <div ref={root} className="relative flex flex-col gap-1">
-      <span id="chamber-filter-label" className="text-[11px] font-medium uppercase tracking-wide text-ink-3">
-        Chamber
-      </span>
+    <div ref={root} className="relative">
       <button
         type="button"
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-labelledby="chamber-filter-label chamber-filter-value"
         onClick={() => (open ? setOpen(false) : openList())}
-        className={`flex h-8 w-44 items-center gap-2 rounded border pl-2.5 pr-2 text-left text-[13px] text-ink outline-none transition-colors hover:border-line-strong focus-visible:border-brand-500 focus-visible:ring-2 focus-visible:ring-brand-100 ${
-          isAll ? "border-line bg-surface" : "border-nav bg-surface"
-        }`}
+        className={`${TRIGGER} text-left ${isAll ? "border-line" : TRIGGER_ACTIVE}`}
       >
-        <span id="chamber-filter-value" className="flex-1 truncate">
+        <span id="chamber-filter-label" className="text-ink-3">
+          Chamber
+        </span>
+        <span id="chamber-filter-value" className="max-w-[180px] truncate font-semibold text-ink">
           {label}
         </span>
-        <ChevronDown size={14} aria-hidden className={`shrink-0 text-ink-3 transition-transform ${open ? "rotate-180" : ""}`} />
+        <ChevronDown size={16} aria-hidden className={`shrink-0 text-[#90a1b9] transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
 
       {open && (
         <div
           role="dialog"
           aria-label="Select chambers"
-          className="absolute left-0 top-[calc(100%+6px)] z-30 flex w-72 flex-col overflow-hidden rounded-lg border border-line bg-surface shadow-popover"
+          className="absolute left-0 top-[calc(100%+6px)] z-30 flex w-72 flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-popover"
         >
           <div className="border-b border-line p-2">
             <div className="relative">

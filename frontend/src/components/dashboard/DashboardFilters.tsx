@@ -10,7 +10,7 @@ import { DateRangePicker } from "./DateRangePicker";
 import { ChamberMultiSelect } from "./ChamberMultiSelect";
 
 const STATUS_OPTIONS: Option<TestStatus | "all">[] = [
-  { value: "all", label: "All statuses" },
+  { value: "all", label: "All" },
   { value: "running", label: "Running" },
   { value: "planned", label: "Planned" },
   { value: "completed", label: "Completed" },
@@ -38,7 +38,7 @@ export function DashboardFilters({ filters, chambers, testTypes, categories, now
     filters.testStatus !== "all";
 
   return (
-    <div role="search" aria-label="Dashboard filters" className="flex flex-wrap items-end gap-x-4 gap-y-3">
+    <div role="search" aria-label="Dashboard filters" className="flex flex-wrap items-center gap-2">
       <DateRangePicker selection={filters.range} now={now} onApply={onRangeChange} />
 
       <ChamberMultiSelect chambers={chambers} value={filters.chamberIds} onChange={(chamberIds) => onChange({ chamberIds })} />
@@ -46,24 +46,21 @@ export function DashboardFilters({ filters, chambers, testTypes, categories, now
         id="filter-test-type"
         label="Test type"
         value={filters.testType}
-        width="w-40"
-        options={[{ value: "all", label: "All test types" }, ...withSelected(testTypes, filters.testType).map((t) => ({ value: t, label: t }))]}
+                options={[{ value: "all", label: "All" }, ...withSelected(testTypes, filters.testType).map((t) => ({ value: t, label: t }))]}
         onChange={(testType) => onChange({ testType })}
       />
       <FilterSelect
         id="filter-category"
         label="Product category"
         value={filters.productCategory}
-        width="w-40"
-        options={[{ value: "all", label: "All categories" }, ...withSelected(categories, filters.productCategory).map((c) => ({ value: c, label: c }))]}
+                options={[{ value: "all", label: "All" }, ...withSelected(categories, filters.productCategory).map((c) => ({ value: c, label: c }))]}
         onChange={(productCategory) => onChange({ productCategory })}
       />
       <FilterSelect
         id="filter-status"
         label="Test status"
         value={filters.testStatus}
-        width="w-36"
-        options={STATUS_OPTIONS}
+                options={STATUS_OPTIONS}
         onChange={(testStatus) => onChange({ testStatus })}
       />
 
@@ -71,9 +68,9 @@ export function DashboardFilters({ filters, chambers, testTypes, categories, now
         <button
           type="button"
           onClick={onReset}
-          className="inline-flex h-8 items-center gap-1.5 rounded px-2 text-[13px] font-medium text-brand-600 outline-none hover:bg-brand-50 focus-visible:ring-2 focus-visible:ring-brand-500"
+          className="ml-auto inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-[13px] font-semibold text-ink-2 outline-none hover:bg-[#f1f5f9] focus-visible:ring-2 focus-visible:ring-brand-500/40"
         >
-          <RotateCcw size={13} /> Reset
+          <RotateCcw size={16} /> Reset
         </button>
       )}
     </div>

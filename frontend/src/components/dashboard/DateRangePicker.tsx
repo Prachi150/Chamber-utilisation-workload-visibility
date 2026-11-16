@@ -1,8 +1,9 @@
 "use client";
 
+import { TRIGGER } from "@/components/ui/Controls";
 import { useEffect, useRef, useState } from "react";
 import { addDays, format, startOfDay, startOfMonth } from "date-fns";
-import { CalendarDays, ChevronDown } from "lucide-react";
+import { CalendarDays } from "lucide-react";
 import {
   bestGranularity,
   formatRange,
@@ -122,30 +123,27 @@ export function DateRangePicker({ selection, now, onApply }: Props) {
   const calEnd = draft.endDate ? new Date(`${draft.endDate}T00:00`) : null;
 
   return (
-    <div ref={root} className="relative flex flex-col gap-1">
-      <span className="text-[11px] font-medium uppercase tracking-wide text-ink-3">Date range</span>
+    <div ref={root} className="relative">
       <button
         type="button"
         data-testid="period-label"
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => (open ? setOpen(false) : openPicker())}
-        className={`flex h-8 min-w-72 items-center gap-2 rounded border bg-surface px-2.5 text-[13px] outline-none transition-colors hover:border-line-strong focus-visible:ring-2 focus-visible:ring-brand-100 ${
-          open ? "border-brand-500" : "border-line"
-        }`}
+        className={`${TRIGGER} ${open ? "border-brand-500" : "border-line"}`}
       >
-        <CalendarDays size={15} className="shrink-0 text-ink-3" aria-hidden />
-        {presetLabel && <span className="font-semibold text-ink">{presetLabel}</span>}
-        {presetLabel && <span aria-hidden className="text-line-strong">·</span>}
-        <span className={`tabular ${presetLabel ? "text-ink-2" : "font-medium text-ink"}`}>{formatRange(current)}</span>
-        <ChevronDown size={14} aria-hidden className={`ml-auto shrink-0 text-ink-3 transition-transform ${open ? "rotate-180" : ""}`} />
+        {/* As in RTMS: "Duration: [Current Week] 28 Sep – 04 Oct 2026" */}
+        <span className="font-semibold text-ink-3">Duration:</span>
+        <span className="rounded-md bg-nav px-2 py-0.5 text-xs font-semibold text-white">{presetLabel ?? "Custom"}</span>
+        <span className="tabular whitespace-nowrap text-[#1d293d]">{formatRange(current)}</span>
+        <CalendarDays size={16} className="shrink-0 text-[#90a1b9]" aria-hidden />
       </button>
 
       {open && (
         <div
           role="dialog"
           aria-label="Select date range"
-          className="absolute left-0 top-[calc(100%+6px)] z-30 flex w-[600px] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-lg border border-line bg-surface shadow-popover sm:flex-row"
+          className="absolute left-0 top-[calc(100%+6px)] z-30 flex w-[600px] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-popover sm:flex-row"
         >
           <ul role="listbox" aria-label="Presets" className="flex shrink-0 flex-row flex-wrap gap-0.5 border-b border-line p-2 sm:w-44 sm:flex-col sm:flex-nowrap sm:border-b-0 sm:border-r">
             <li>

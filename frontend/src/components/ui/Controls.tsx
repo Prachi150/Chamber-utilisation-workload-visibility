@@ -17,31 +17,33 @@ interface SelectProps<T extends string> {
   id: string;
 }
 
-/** Labelled native select – accessible and keyboard-friendly by default. */
-export function FilterSelect<T extends string>({ label, value, options, onChange, width = "w-40", id }: SelectProps<T>) {
+/** Shared look of the filter triggers, as in RTMS: "Label Value ⌄" on a white pill. */
+export const TRIGGER =
+  "flex h-9 items-center gap-2 rounded-lg border bg-surface pl-3 pr-2 text-[13px] text-[#314158] outline-none transition hover:border-line-strong focus-visible:ring-2 focus-visible:ring-brand-500/40";
+/** A filter that is not on its default (RTMS: slate-400 border). */
+export const TRIGGER_ACTIVE = "border-[#90a1b9]";
+
+/** Labelled native select, shown as an RTMS filter pill – accessible and keyboard-friendly by default. */
+export function FilterSelect<T extends string>({ label, value, options, onChange, width = "max-w-[200px]", id }: SelectProps<T>) {
   const active = value !== "all";
   return (
-    <div className="flex flex-col gap-1">
-      <label htmlFor={id} className="text-[11px] font-medium uppercase tracking-wide text-ink-3">
+    <div className={`${TRIGGER} relative focus-within:ring-2 focus-within:ring-brand-500/40 ${active ? TRIGGER_ACTIVE : "border-line"}`}>
+      <label htmlFor={id} className="whitespace-nowrap text-ink-3">
         {label}
       </label>
-      <div className={`relative ${width}`}>
-        <select
-          id={id}
-          value={value}
-          onChange={(e) => onChange(e.target.value as T)}
-          className={`h-8 w-full appearance-none truncate rounded border bg-surface pl-2.5 pr-7 text-[13px] text-ink outline-none transition-colors hover:border-line-strong focus-visible:border-brand-500 focus-visible:ring-2 focus-visible:ring-brand-100 ${
-            active ? "border-nav" : "border-line"
-          }`}
-        >
-          {options.map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
-            </option>
-          ))}
-        </select>
-        <ChevronDown size={14} aria-hidden className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-ink-3" />
-      </div>
+      <select
+        id={id}
+        value={value}
+        onChange={(e) => onChange(e.target.value as T)}
+        className={`${width} field-sizing-content cursor-pointer appearance-none truncate bg-transparent pr-5 font-semibold text-ink outline-none`}
+      >
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+      <ChevronDown size={16} aria-hidden className="pointer-events-none absolute right-2 text-[#90a1b9]" />
     </div>
   );
 }
@@ -58,7 +60,7 @@ export function SegmentedControl<T extends string>({ label, value, options, onCh
   return (
     <div className="flex flex-col gap-1">
       <span className={hideLabel ? "sr-only" : "text-[11px] font-medium uppercase tracking-wide text-ink-3"}>{label}</span>
-      <div role="radiogroup" aria-label={label} className="inline-flex h-8 rounded border border-line bg-surface-2 p-0.5">
+      <div role="radiogroup" aria-label={label} className="inline-flex gap-0.5 rounded-xl bg-[#f1f5f9] p-1">
         {options.map((o) => {
           const selected = o.value === value;
           return (
@@ -68,7 +70,7 @@ export function SegmentedControl<T extends string>({ label, value, options, onCh
               role="radio"
               aria-checked={selected}
               onClick={() => onChange(o.value)}
-              className={`rounded-[3px] px-3 text-[13px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand-500 ${
+              className={`h-8 rounded-lg px-3.5 text-[13px] font-semibold outline-none transition focus-visible:ring-2 focus-visible:ring-brand-500/40 ${
                 selected ? "bg-surface text-ink shadow-sm" : "text-ink-2 hover:text-ink"
               }`}
             >

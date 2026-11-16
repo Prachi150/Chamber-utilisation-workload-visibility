@@ -48,9 +48,9 @@ const READINGS_H = 18;
 /** Bar palette per status, from the RTMS palette: running blue, completed emerald, planned graphite (not started). */
 const BAR: Record<TestRun["status"] | "downtime", { bar: string; accent: string; text: string; label: string }> = {
   planned: { bar: "bg-white ring-[#cad5e2]", accent: "bg-[#7b8494]", text: "text-[#45556c]", label: "Planned" },
-  running: { bar: "bg-[#dbeafe] ring-[#bedbff]", accent: "bg-[#3b7ddd]", text: "text-[#1447e6]", label: "Running" },
-  completed: { bar: "bg-[#d0fae5] ring-[#a4f4cf]", accent: "bg-[#12a37a]", text: "text-[#007a55]", label: "Completed" },
-  downtime: { bar: "bg-[#fef3c6] ring-[#fee685]", accent: "bg-[#e59a12]", text: "text-[#973c00]", label: "Downtime" },
+  running: { bar: "bg-[#eff6ff] ring-[#bedbff]", accent: "bg-[#3b7ddd]", text: "text-[#1447e6]", label: "Running" },
+  completed: { bar: "bg-[#ecfdf5] ring-[#a4f4cf]", accent: "bg-[#12a37a]", text: "text-[#007a55]", label: "Completed" },
+  downtime: { bar: "bg-[#fffbeb] ring-[#fee685]", accent: "bg-[#e59a12]", text: "text-[#973c00]", label: "Downtime" },
 };
 
 type BarItem =
@@ -325,7 +325,7 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
                         const top = ROW_PAD + lane * LANE_H + (LANE_H - BAR_H) / 2;
                         const clippedL = item.start < view.start;
                         const clippedR = item.end > view.end;
-                        const radius = `${clippedL ? "rounded-l-none" : "rounded-l"} ${clippedR ? "rounded-r-none" : "rounded-r"}`;
+                        const radius = `${clippedL ? "rounded-l-none" : "rounded-l-md"} ${clippedR ? "rounded-r-none" : "rounded-r-md"}`;
 
                         if (item.kind === "downtime") {
                           const e = item.event;
@@ -395,7 +395,7 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
                             className={`absolute flex items-center overflow-hidden text-left text-[12px] font-semibold shadow-[0_1px_2px_rgb(15_23_42/0.06)] ring-1 ring-inset outline-none transition-[filter] hover:brightness-95 focus-visible:ring-2 focus-visible:ring-brand-500/40 ${radius} ${style.bar} ${style.text}`}
                             style={{ left, width: w, top, height: BAR_H }}
                           >
-                            {progressPx > 0 && <span aria-hidden className="absolute inset-y-0 left-0 bg-[#bedbff]" style={{ width: progressPx }} />}
+                            {progressPx > 0 && <span aria-hidden className="absolute inset-y-0 left-0 bg-[#dbeafe]" style={{ width: progressPx }} />}
                             {!clippedL && <span aria-hidden className={`absolute inset-y-0 left-0 w-[3px] ${style.accent}`} />}
                             {w > 44 && <span className="relative truncate pl-3 pr-2">{t.testName}</span>}
                           </button>
