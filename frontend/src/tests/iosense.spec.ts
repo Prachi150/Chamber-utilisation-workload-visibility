@@ -71,10 +71,11 @@ test("signs in only from the link's ?token=, then loads every chamber with pagin
   expect(calls.some((c) => /update/i.test(c.path))).toBe(false);
   // Filters use LG's own wording.
   await page.getByRole("button", { name: /^Test type/ }).click();
-  await expect(page.getByRole("listbox", { name: "Test type" }).getByRole("option")).toContainText(["All", "MP", "Reliability"]);
+  await expect(page.getByRole("dialog", { name: "Select test types" }).getByRole("checkbox")).toHaveCount(2);
+  for (const type of ["MP", "Reliability"]) await expect(page.getByRole("checkbox", { name: type })).toBeChecked();
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: /^Product category/ }).click();
-  await expect(page.getByRole("listbox", { name: "Product category" }).getByRole("option")).toContainText(["All", "AC - Air Conditioner", "REF - Refrigerator"]);
+  for (const category of ["AC - Air Conditioner", "REF - Refrigerator"]) await expect(page.getByRole("dialog", { name: "Select categories" }).getByRole("checkbox", { name: category })).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/31-filter-dropdown.png` });
   await page.keyboard.press("Escape");
   await page.screenshot({ path: `${SHOTS}/22-iosense-live.png`, fullPage: true });
@@ -268,10 +269,18 @@ test("shows LG's five statuses and the four KPIs for the range", async ({ page }
   await expect(kpis.getByText("Overall Utilization").locator("..")).toContainText(/\d+%/);
 
   await page.getByRole("button", { name: /^Test status/ }).click();
-  await expect(page.getByRole("listbox", { name: "Test status" }).getByRole("option")).toHaveText(["All", "Not Started", "In Progress", "Downtime", "Cancelled", "Completed"]);
-  await page.getByRole("option", { name: "Cancelled" }).click();
+  const statuses = page.getByRole("dialog", { name: "Select statuses" });
+  await expect(statuses.locator("label")).toHaveText(["Not Started", "In Progress", "Downtime", "Cancelled", "Completed"]);
+  // Any combination: just Cancelled, then Cancelled and Downtime together.
+  await statuses.getByRole("button", { name: "Clear" }).click();
+  await statuses.getByRole("checkbox", { name: "Cancelled" }).check();
   await expect(page.locator('[data-testid^="gantt-bar-"]')).toHaveCount(1);
   await expect(page.getByText("Showing only")).toContainText("Showing only Cancelled tests.");
+  await statuses.getByRole("checkbox", { name: "Downtime" }).check();
+  await expect(page.locator('[data-testid^="gantt-bar-"]')).toHaveCount(2);
+  await expect(page.getByText("Showing only")).toContainText("Showing only Downtime, Cancelled tests.");
+  await expect(page.getByRole("button", { name: /^Test status 2 statuses$/ })).toBeVisible();
+  expect(page.url()).toContain("status=downtime&status=cancelled");
   await page.screenshot({ path: `${SHOTS}/32-kpis-statuses.png` });
 });
 

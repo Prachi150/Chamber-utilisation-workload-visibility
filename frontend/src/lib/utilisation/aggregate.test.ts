@@ -10,7 +10,7 @@ const custom = (granularity: Granularity, start: number, end: number) => buildPe
 import type { WorkloadDataset } from "@/types/domain";
 
 const NOW = new Date(2026, 9, 1, 10, 0).getTime(); // Thu 01 Oct 2026, 10:00 local
-const ALL: WorkloadFilters = { chamberIds: [], testType: "all", productCategory: "all", testStatus: "all" };
+const ALL: WorkloadFilters = { chamberIds: [], testTypes: [], productCategories: [], testStatuses: [] };
 /** The made-up IOsense rows (tests/fixtures), read as the live source reads them; history reaches back before the chambers were added. */
 const data: WorkloadDataset = {
   asOf: NOW,
@@ -76,7 +76,7 @@ describe("utilisation engine", () => {
 
   it("test filters narrow occupied hours but not physical idle time", () => {
     const period = preset("month", "currentMonth");
-    const filtered = buildDashboardModel(createEngine(data, { ...ALL, testType: "Reliability" }), period);
+    const filtered = buildDashboardModel(createEngine(data, { ...ALL, testTypes: ["Reliability"] }), period);
     const all = buildDashboardModel(engine, period);
     expect(filtered.kpis.total.occupiedHours).toBeLessThan(all.kpis.total.occupiedHours);
     close(filtered.kpis.total.idleHours, all.kpis.total.idleHours);

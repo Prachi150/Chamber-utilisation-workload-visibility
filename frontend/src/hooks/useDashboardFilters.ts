@@ -25,9 +25,9 @@ export const defaultFilters = (): DashboardFilterState => ({
   granularity: "week",
   range: { kind: "preset", preset: "currentWeek" },
   chamberIds: [],
-  testType: "all",
-  productCategory: "all",
-  testStatus: "all",
+  testTypes: [],
+  productCategories: [],
+  testStatuses: [],
 });
 
 /** Local date-time without zone, e.g. 2026-10-01T14:00 – readable in a shared URL. */
@@ -38,6 +38,8 @@ const fromParam = (s: string | null) => {
   return Number.isNaN(ms) ? null : ms;
 };
 
+const listParam = (p: URLSearchParams, key: string) => [...new Set(p.getAll(key).map((v) => v.trim()).filter(Boolean))];
+
 function parse(search: string, now: number): DashboardFilterState {
   const p = new URLSearchParams(search);
   const base = defaultFilters();
@@ -47,15 +49,15 @@ function parse(search: string, now: number): DashboardFilterState {
   const range: RangeSelection =
     from != null && to != null && to > from ? { kind: "custom", start: from, end: to } : isPresetId(preset) ? { kind: "preset", preset } : base.range;
   const preferred = range.kind === "preset" ? PRESET_BY_ID[range.preset].granularity : undefined;
-  const status = p.get("status") as TestStatus | null;
   return {
     granularity: bestGranularity(selectionRange(range, now), preferred) ?? base.granularity,
     range,
     // Comma-separated ids; a single id (older links) parses the same way.
     chamberIds: (p.get("chamber") ?? "").split(",").map((v) => v.trim()).filter((v) => /^[\w.-]{1,64}$/.test(v)),
-    testType: (p.get("type") as TestType) || "all",
-    productCategory: (p.get("category") as ProductCategory) || "all",
-    testStatus: status && STATUSES.includes(status) ? status : "all",
+    // Repeated keys (?type=MP&type=Reliability): LG's wording may itself contain commas.
+    testTypes: listParam(p, "type") as TestType[],
+    productCategories: listParam(p, "category") as ProductCategory[],
+    testStatuses: listParam(p, "status").filter((s): s is TestStatus => STATUSES.includes(s as TestStatus)),
   };
 }
 
@@ -66,9 +68,13 @@ function serialise(f: DashboardFilterState): string {
   set("from", f.range.kind === "custom" ? toParam(f.range.start) : null);
   set("to", f.range.kind === "custom" ? toParam(f.range.end) : null);
   set("chamber", f.chamberIds.length ? f.chamberIds.join(",") : null);
-  set("type", f.testType === "all" ? null : f.testType);
-  set("category", f.productCategory === "all" ? null : f.productCategory);
-  set("status", f.testStatus === "all" ? null : f.testStatus);
+  const setList = (k: string, vs: string[]) => {
+    p.delete(k);
+    for (const v of vs) p.append(k, v);
+  };
+  setList("type", f.testTypes);
+  setList("category", f.productCategories);
+  setList("status", f.testStatuses);
   for (const legacy of ["date", "g", "view"]) p.delete(legacy); // keys from earlier versions
   const qs = p.toString();
   return qs ? `?${qs}` : window.location.pathname;

@@ -19,18 +19,19 @@ import type { Bucket, Period, Range } from "./periods";
 export interface WorkloadFilters {
   /** Chambers in scope; empty means all chambers. */
   chamberIds: string[];
-  testType: TestType | "all";
-  productCategory: ProductCategory | "all";
-  testStatus: TestStatus | "all";
+  /** Each of these: the values a test may have; empty means any. */
+  testTypes: TestType[];
+  productCategories: ProductCategory[];
+  testStatuses: TestStatus[];
 }
 
 export const hasTestFilters = (f: WorkloadFilters) =>
-  f.testType !== "all" || f.productCategory !== "all" || f.testStatus !== "all";
+  f.testTypes.length > 0 || f.productCategories.length > 0 || f.testStatuses.length > 0;
+
+const anyOf = <T,>(allowed: T[], v: T) => allowed.length === 0 || allowed.includes(v);
 
 const testMatches = (t: TestRun, f: WorkloadFilters) =>
-  (f.testType === "all" || t.testType === f.testType) &&
-  (f.productCategory === "all" || t.productCategory === f.productCategory) &&
-  (f.testStatus === "all" || t.status === f.testStatus);
+  anyOf(f.testTypes, t.testType) && anyOf(f.productCategories, t.productCategory) && anyOf(f.testStatuses, t.status);
 
 /* ------------------------------------------------------------------ */
 /* Window statistics                                                   */
@@ -470,10 +471,10 @@ function buildPlannedVsActual(engine: Engine, period: Period): PlannedActualMode
  * selected – to chambers capable of running it.
  */
 function buildAvailability(engine: Engine): AvailabilityRow[] {
-  const { testType } = engine.filters;
+  const { testTypes } = engine.filters;
   return engine.chambersInScope
     .filter((idx) => (idx.chamber.inServiceTo ?? Infinity) > engine.now && idx.chamber.inServiceFrom <= engine.now)
-    .filter((idx) => testType === "all" || !idx.chamber.supportedTestTypes || idx.chamber.supportedTestTypes.includes(testType))
+    .filter((idx) => !testTypes.length || !idx.chamber.supportedTestTypes || testTypes.some((t) => idx.chamber.supportedTestTypes!.includes(t)))
     .map((idx) => {
       const now = chamberNow(engine, idx);
       const freeFrom = now.busyUntil ?? engine.now;

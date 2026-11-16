@@ -274,8 +274,13 @@ test("the page scrolls with the browser scrollbar; the date header sticks to the
 test("test-type filter shows only matching test plans", async ({ page }) => {
   await open(page);
   await page.getByRole("button", { name: /^Test type/ }).click();
-  await page.getByRole("listbox", { name: "Test type" }).getByRole("option", { name: "Reliability" }).click();
+  const panel = page.getByRole("dialog", { name: "Select test types" });
+  await panel.getByRole("button", { name: "Clear" }).click();
+  await panel.getByRole("checkbox", { name: "Reliability" }).check();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: /^Test type Reliability$/ })).toBeVisible();
   await expect(page.getByText("Showing only")).toContainText("Showing only Reliability tests.");
+  expect(page.url()).toContain("type=Reliability");
   const names = await bars(page).evaluateAll((els) => els.map((e) => (e.getAttribute("aria-label") ?? "").split(", ")[0]));
   expect(names.length).toBeGreaterThan(0);
   for (const name of names) expect(MP_NAMES).not.toContain(name);

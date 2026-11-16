@@ -3,14 +3,12 @@
 import { RotateCcw } from "lucide-react";
 import type { Chamber, TestStatus } from "@/types/domain";
 import type { DashboardFilterState } from "@/hooks/useDashboardFilters";
-import type { WorkloadFilters } from "@/lib/utilisation/aggregate";
+import { hasTestFilters, type WorkloadFilters } from "@/lib/utilisation/aggregate";
 import type { RangeSelection } from "@/lib/utilisation/periods";
-import { FilterSelect, type Option } from "@/components/ui/Controls";
+import { MultiSelect, type MultiOption } from "@/components/ui/MultiSelect";
 import { DateRangePicker } from "./DateRangePicker";
-import { ChamberMultiSelect } from "./ChamberMultiSelect";
 
-export const STATUS_OPTIONS: Option<TestStatus | "all">[] = [
-  { value: "all", label: "All" },
+export const STATUS_OPTIONS: MultiOption[] = [
   { value: "planned", label: "Not Started" },
   { value: "running", label: "In Progress" },
   { value: "downtime", label: "Downtime" },
@@ -35,35 +33,43 @@ export function DashboardFilters({ filters, chambers, testTypes, categories, now
     filters.range.kind !== "preset" ||
     filters.range.preset !== "currentWeek" ||
     filters.chamberIds.length > 0 ||
-    filters.testType !== "all" ||
-    filters.productCategory !== "all" ||
-    filters.testStatus !== "all";
+    hasTestFilters(filters);
 
   return (
     <div role="search" aria-label="Dashboard filters" className="flex flex-wrap items-center gap-2">
       <DateRangePicker selection={filters.range} now={now} onApply={onRangeChange} />
 
-      <ChamberMultiSelect chambers={chambers} value={filters.chamberIds} onChange={(chamberIds) => onChange({ chamberIds })} />
-      <FilterSelect
+      <MultiSelect
+        id="filter-chamber"
+        label="Chamber"
+        noun="chambers"
+        options={chambers.map((c) => ({ value: c.id, label: c.name, hint: c.model }))}
+        value={filters.chamberIds}
+        onChange={(chamberIds) => onChange({ chamberIds })}
+      />
+      <MultiSelect
         id="filter-test-type"
         label="Test type"
-        value={filters.testType}
-                options={[{ value: "all", label: "All" }, ...withSelected(testTypes, filters.testType).map((t) => ({ value: t, label: t }))]}
-        onChange={(testType) => onChange({ testType })}
+        noun="test types"
+        options={choices(testTypes, filters.testTypes)}
+        value={filters.testTypes}
+        onChange={(testTypes) => onChange({ testTypes })}
       />
-      <FilterSelect
+      <MultiSelect
         id="filter-category"
         label="Product category"
-        value={filters.productCategory}
-                options={[{ value: "all", label: "All" }, ...withSelected(categories, filters.productCategory).map((c) => ({ value: c, label: c }))]}
-        onChange={(productCategory) => onChange({ productCategory })}
+        noun="categories"
+        options={choices(categories, filters.productCategories)}
+        value={filters.productCategories}
+        onChange={(productCategories) => onChange({ productCategories })}
       />
-      <FilterSelect
+      <MultiSelect
         id="filter-status"
         label="Test status"
-        value={filters.testStatus}
-                options={STATUS_OPTIONS}
-        onChange={(testStatus) => onChange({ testStatus })}
+        noun="statuses"
+        options={STATUS_OPTIONS}
+        value={filters.testStatuses}
+        onChange={(statuses) => onChange({ testStatuses: statuses as TestStatus[] })}
       />
 
       {dirty && (
@@ -79,5 +85,6 @@ export function DashboardFilters({ filters, chambers, testTypes, categories, now
   );
 }
 
-/** Keeps a selection from the URL visible even when the loaded data has no such value. */
-const withSelected = (values: string[], selected: string) => (selected === "all" || values.includes(selected) ? values : [...values, selected]);
+/** The values found in the data, plus any selection from the URL the loaded data lacks, so it stays visible. */
+const choices = (values: string[], selected: string[]): MultiOption[] =>
+  [...values, ...selected.filter((v) => !values.includes(v))].map((v) => ({ value: v, label: v }));

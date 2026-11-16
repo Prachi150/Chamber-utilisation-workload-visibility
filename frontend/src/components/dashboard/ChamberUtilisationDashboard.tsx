@@ -214,8 +214,9 @@ export function ChamberUtilisationDashboard() {
                 <Filter size={13} className="text-ink-3" />
                 Showing only{" "}
                 <b className="font-semibold text-ink">
-                  {[filters.testType, filters.productCategory, filters.testStatus === "all" ? "all" : (STATUS_OPTIONS.find((o) => o.value === filters.testStatus)?.label ?? filters.testStatus)]
-                    .filter((v) => v !== "all")
+                  {[filters.testTypes, filters.productCategories, filters.testStatuses.map((s) => STATUS_OPTIONS.find((o) => o.value === s)?.label ?? s)]
+                    .filter((vs) => vs.length)
+                    .map((vs) => vs.join(", "))
                     .join(" · ")}
                 </b>{" "}
                 tests.

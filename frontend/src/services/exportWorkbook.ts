@@ -78,9 +78,9 @@ export async function exportWorkloadWorkbook(opts: {
 
   const activeFilters = [
     filters.chamberIds.length ? rows.map((r) => r.chamber.name).join(", ") : null,
-    filters.testType !== "all" ? filters.testType : null,
-    filters.productCategory !== "all" ? filters.productCategory : null,
-    filters.testStatus !== "all" ? STATUS_LABEL[filters.testStatus] : null,
+    filters.testTypes.join(", ") || null,
+    filters.productCategories.join(", ") || null,
+    filters.testStatuses.map((s) => STATUS_LABEL[s]).join(", ") || null,
   ].filter(Boolean);
 
   const summarySheet = [

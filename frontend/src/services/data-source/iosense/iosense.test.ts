@@ -110,7 +110,7 @@ beforeEach(() => {
 
 // "This Month" on LG's pages = 1–31 Oct IST.
 const october = { from: Date.parse("2026-09-30T18:30:00.000Z"), to: Date.parse("2026-10-31T18:30:00.000Z") };
-const ALL: WorkloadFilters = { chamberIds: [], testType: "all", productCategory: "all", testStatus: "all" };
+const ALL: WorkloadFilters = { chamberIds: [], testTypes: [], productCategories: [], testStatuses: [] };
 
 describe("IOsense live source (LGEC/testLogs)", () => {
   it("lists all 12 chambers as named on the Overview, and pages through every chamber's logs", async () => {
