@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, FileSpreadsheet, Filter, Info, Loader2, RefreshCw } from "lucide-react";
+import { AlertTriangle, FileSpreadsheet, Info, Loader2, RefreshCw } from "lucide-react";
 import { useDashboardFilters } from "@/hooks/useDashboardFilters";
 import { useReferenceClock, useWorkloadData } from "@/hooks/useWorkloadData";
 import { buildDashboardModel, chamberWindowDetail, createEngine } from "@/lib/utilisation/aggregate";
@@ -12,7 +12,7 @@ import { getDataSource, type ChamberDataSource } from "@/services/data-source";
 import { loadRuntimeConfig, previewOn } from "@/lib/runtimeConfig";
 import { exportWorkloadWorkbook } from "@/services/exportWorkbook";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { DashboardFilters, STATUS_OPTIONS } from "./DashboardFilters";
+import { DashboardFilters } from "./DashboardFilters";
 import { DrillDownDrawer, type ChamberLink, type DrillSelection } from "./DrillDownDrawer";
 import { ChamberGantt } from "./ChamberGantt";
 import { KpiCards, kpiFigures } from "./KpiCards";
@@ -207,20 +207,6 @@ export function ChamberUtilisationDashboard() {
                   ))}
                 </ul>
               </div>
-            )}
-
-            {model.testFiltersActive && (
-              <p className="mt-3 flex items-center gap-2 text-xs text-ink-2">
-                <Filter size={13} className="text-ink-3" />
-                Showing only{" "}
-                <b className="font-semibold text-ink">
-                  {[filters.testTypes, filters.productCategories, filters.testStatuses.map((s) => STATUS_OPTIONS.find((o) => o.value === s)?.label ?? s)]
-                    .filter((vs) => vs.length)
-                    .map((vs) => vs.join(", "))
-                    .join(" · ")}
-                </b>{" "}
-                tests.
-              </p>
             )}
 
             <div className="mt-5">

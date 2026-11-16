@@ -369,7 +369,6 @@ export interface DashboardModel {
   plannedVsActual: PlannedActualModel;
   availability: AvailabilityRow[];
   workload: WorkloadRow[];
-  testFiltersActive: boolean;
 }
 
 export function buildDashboardModel(engine: Engine, period: Period): DashboardModel {
@@ -433,7 +432,6 @@ export function buildDashboardModel(engine: Engine, period: Period): DashboardMo
     plannedVsActual: buildPlannedVsActual(engine, period),
     availability: buildAvailability(engine),
     workload: buildWorkload(chamberRows),
-    testFiltersActive: hasTestFilters(engine.filters),
   };
 }
 

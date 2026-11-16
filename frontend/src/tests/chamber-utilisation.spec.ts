@@ -218,7 +218,7 @@ test("chamber filter picks any combination of chambers and persists in the URL",
   await panel.getByRole("checkbox", { name: /Chamber 04/ }).check();
   await panel.getByRole("checkbox", { name: /Chamber 07/ }).check();
   await expect(rows).toHaveCount(2);
-  await expect(page.getByRole("button", { name: /^Chamber 2 chambers/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Chamber Chamber 04 \+1$/ })).toBeVisible();
   expect(page.url()).toContain("chamber=LGPLC_K1%2CLGPLC_E1");
 
   // A plain list of chambers – no grouping headings.
@@ -279,7 +279,6 @@ test("test-type filter shows only matching test plans", async ({ page }) => {
   await panel.getByRole("checkbox", { name: "Reliability" }).check();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: /^Test type Reliability$/ })).toBeVisible();
-  await expect(page.getByText("Showing only")).toContainText("Showing only Reliability tests.");
   expect(page.url()).toContain("type=Reliability");
   const names = await bars(page).evaluateAll((els) => els.map((e) => (e.getAttribute("aria-label") ?? "").split(", ")[0]));
   expect(names.length).toBeGreaterThan(0);

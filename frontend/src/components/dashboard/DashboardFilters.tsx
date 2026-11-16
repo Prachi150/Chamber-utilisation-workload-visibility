@@ -8,7 +8,7 @@ import type { RangeSelection } from "@/lib/utilisation/periods";
 import { MultiSelect, type MultiOption } from "@/components/ui/MultiSelect";
 import { DateRangePicker } from "./DateRangePicker";
 
-export const STATUS_OPTIONS: MultiOption[] = [
+const STATUS_OPTIONS: MultiOption[] = [
   { value: "planned", label: "Not Started" },
   { value: "running", label: "In Progress" },
   { value: "downtime", label: "Downtime" },

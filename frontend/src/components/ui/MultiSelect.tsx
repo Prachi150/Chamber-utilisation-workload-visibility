@@ -76,7 +76,16 @@ export function MultiSelect({ id, label, noun, options, value, onChange }: Props
     commit(next);
   };
 
-  const shown = isAll ? "All" : value.length === 1 ? (options.find((o) => o.value === value[0])?.label ?? value[0]) : `${value.length} ${noun}`;
+  const labelOf = (v: string) => options.find((o) => o.value === v)?.label ?? v;
+  const left = options.filter((o) => !value.includes(o.value));
+  // The pill says what is picked: "Cancelled", "All except Cancelled", or "Not Started +2".
+  const shown = isAll
+    ? "All"
+    : value.length === 1
+      ? labelOf(value[0])
+      : left.length === 1 && options.length > 2
+        ? `All except ${left[0].label}`
+        : `${labelOf(value[0])} +${value.length - 1}`;
 
   return (
     <div ref={root} className="relative">
@@ -86,6 +95,7 @@ export function MultiSelect({ id, label, noun, options, value, onChange }: Props
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-labelledby={`${id}-label ${id}-value`}
+        title={isAll ? undefined : value.map(labelOf).join(", ")}
         onClick={() => (open ? setOpen(false) : openList())}
         className={`${TRIGGER} text-left ${isAll ? "border-line" : TRIGGER_ACTIVE}`}
       >
