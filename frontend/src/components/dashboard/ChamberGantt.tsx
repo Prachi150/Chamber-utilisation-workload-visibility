@@ -159,7 +159,7 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
   return (
     <Card
       id="test-timeline"
-      title="Test plan timeline"
+      label="Test plan timeline"
       busy={busy}
       actions={
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
