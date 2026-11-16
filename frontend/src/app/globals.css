@@ -1,53 +1,55 @@
 @import "tailwindcss";
 
 /*
- * Design tokens – industrial / enterprise.
- * Navy app bar, light-grey plane, white cards, blue primary, violet accent.
- * Data colours: one sequential blue ramp for magnitude, orange reserved for
- * downtime, neutral grey for "other tests" and idle.
+ * Design tokens: the RTMS (Test Plan & Result Report) palette, so the IOsense dashboards match
+ * (COLOR_PALETTE.md at the repository root). Slate carries the structure on white cards over a
+ * cool grey page; one hue per status (blue running, emerald completed, graphite planned);
+ * red only for errors; slate-900 for actions; blue only for focus rings, links and checkmarks.
  */
 @theme {
   --font-sans: var(--font-geist-sans), system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 
-  --color-page: #e8ecf2;
+  --color-page: #f1f4f8;
   --color-surface: #ffffff;
-  --color-surface-2: #f7f8fa;
-  --color-line: #e3e7ed;
-  --color-line-strong: #cfd5de;
-  --color-ink: #172033;
-  --color-ink-2: #4d586b;
-  --color-ink-3: #6f798c;
+  --color-surface-2: #f8fafc; /* slate-50: hover, header strips */
+  --color-sunken: #eef1f5;
+  --color-line: #e2e8f0; /* slate-200 */
+  --color-line-strong: #cad5e2; /* slate-300 */
+  --color-ink: #0f172a;
+  --color-ink-2: #45556c; /* slate-600: secondary text */
+  --color-ink-3: #62748e; /* slate-500: labels */
 
-  --color-nav: #13224a;
-  --color-nav-2: #1c2f63;
+  /* Actions: primary buttons and selected states (slate-900, hover slate-800). */
+  --color-nav: #0f172b;
+  --color-nav-2: #1d293d;
 
-  --color-brand-50: #eef3fe;
-  --color-brand-100: #dbe6fd;
-  --color-brand-500: #3468e0;
-  --color-brand-600: #2a56c6;
-  --color-brand-700: #1f429c;
+  /* Blue: focus rings, links, checkmarks, the in-range band. */
+  --color-brand-50: #eff6ff;
+  --color-brand-100: #dbeafe;
+  --color-brand-500: #2b7fff;
+  --color-brand-600: #155dfc;
+  --color-brand-700: #1447e6;
 
-  --color-accent-50: #f1eefd;
-  --color-accent-600: #5b45c9;
+  /* Sequential utilisation ramp, on the "Testing" blue. */
+  --color-heat-0: #f1f5f9;
+  --color-heat-1: #dbeafe;
+  --color-heat-2: #bedbff;
+  --color-heat-3: #8ec5ff;
+  --color-heat-4: #3b7ddd;
+  --color-heat-5: #1447e6;
 
-  /* Sequential utilisation ramp (blue, light → dark). */
-  --color-heat-0: #eef2f7;
-  --color-heat-1: #cde2fb;
-  --color-heat-2: #9ec5f4;
-  --color-heat-3: #6da7ec;
-  --color-heat-4: #2a78d6;
-  --color-heat-5: #184f95;
+  --color-occupied: #3b7ddd;
+  --color-occupied-planned: #bedbff;
+  --color-other: #cad5e2;
+  --color-downtime: #e59a12;
+  --color-idle: #f1f5f9;
 
-  --color-occupied: #2a78d6;
-  --color-occupied-planned: #9ec5f4;
-  --color-other: #b9c1cd;
-  --color-downtime: #e2733b;
-  --color-idle: #edf0f4;
-
-  /* Raised surfaces: cards and the filter bar sit visibly above the page. */
-  --shadow-card: 0 1px 2px rgb(16 24 40 / 0.06), 0 4px 14px -4px rgb(16 24 40 / 0.12);
-  --shadow-raised: 0 1px 2px rgb(16 24 40 / 0.05), 0 2px 6px -2px rgb(16 24 40 / 0.08);
+  /* Shadows, tinted with the ink colour. */
+  --shadow-card: 0 1px 3px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-raised: 0 4px 14px rgba(15, 23, 42, 0.08);
+  --shadow-popover: 0 12px 32px rgba(15, 23, 42, 0.14);
+  --shadow-drawer: -12px 0 32px rgba(15, 23, 42, 0.18);
 }
 
 :root {
@@ -68,6 +70,11 @@ body {
   line-height: 1.45;
 }
 
+::selection {
+  background: #c7d7f5;
+  color: #0f172a;
+}
+
 .tabular {
   font-variant-numeric: tabular-nums;
 }
@@ -82,27 +89,27 @@ body {
   height: 12px;
 }
 .scroll-thin::-webkit-scrollbar-track {
-  background: #f1f3f6;
+  background: #f1f5f9;
 }
 .scroll-thin::-webkit-scrollbar-corner {
-  background: #f1f3f6;
+  background: #f1f5f9;
 }
 .scroll-thin::-webkit-scrollbar-button {
   display: none;
 }
 .scroll-thin::-webkit-scrollbar-thumb {
-  background-color: #b4bdca;
+  background-color: #cad5e2;
   border: 3px solid transparent;
   border-radius: 999px;
   background-clip: content-box;
 }
 .scroll-thin::-webkit-scrollbar-thumb:hover {
-  background-color: #8792a5;
+  background-color: #90a1b9;
 }
 @supports not selector(::-webkit-scrollbar) {
   .scroll-thin {
     scrollbar-width: thin;
-    scrollbar-color: #b4bdca #f1f3f6;
+    scrollbar-color: #cad5e2 #f1f5f9;
   }
 }
 
@@ -126,8 +133,8 @@ body {
 
 /* Neutral hatch for "no data" so it never reads as 0%. */
 .hatch-na {
-  background-color: #f6f7f9;
-  background-image: repeating-linear-gradient(135deg, #e0e4ea 0 1px, transparent 1px 6px);
+  background-color: #f8fafc;
+  background-image: repeating-linear-gradient(135deg, #e2e8f0 0 1px, transparent 1px 6px);
 }
 
 /* Indeterminate progress along the top edge of a card while it reloads. */

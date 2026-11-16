@@ -31,7 +31,7 @@ export function FilterSelect<T extends string>({ label, value, options, onChange
           value={value}
           onChange={(e) => onChange(e.target.value as T)}
           className={`h-8 w-full appearance-none truncate rounded border bg-surface pl-2.5 pr-7 text-[13px] text-ink outline-none transition-colors hover:border-line-strong focus-visible:border-brand-500 focus-visible:ring-2 focus-visible:ring-brand-100 ${
-            active ? "border-brand-500 bg-brand-50" : "border-line"
+            active ? "border-nav" : "border-line"
           }`}
         >
           {options.map((o) => (
@@ -69,7 +69,7 @@ export function SegmentedControl<T extends string>({ label, value, options, onCh
               aria-checked={selected}
               onClick={() => onChange(o.value)}
               className={`rounded-[3px] px-3 text-[13px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand-500 ${
-                selected ? "bg-surface text-brand-700 shadow-[0_1px_2px_rgb(16_24_40/0.12)]" : "text-ink-2 hover:text-ink"
+                selected ? "bg-surface text-ink shadow-sm" : "text-ink-2 hover:text-ink"
               }`}
             >
               {o.label}

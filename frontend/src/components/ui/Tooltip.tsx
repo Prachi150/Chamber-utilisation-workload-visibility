@@ -52,7 +52,7 @@ function FloatingTooltip({ content, x, y }: TooltipState) {
       ref={ref}
       role="tooltip"
       style={{ left: pos.left, top: pos.top }}
-      className="pointer-events-none fixed z-50 min-w-48 max-w-80 rounded-md border border-line bg-surface px-3 py-2 text-xs text-ink shadow-[0_8px_24px_rgb(16_24_40/0.14)]"
+      className="pointer-events-none fixed z-50 min-w-48 max-w-80 rounded-md border border-line bg-surface px-3 py-2 text-xs text-ink shadow-[0_4px_16px_rgb(15_23_42/0.08)]"
     >
       {content}
     </div>,

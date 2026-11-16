@@ -154,7 +154,7 @@ export function ChamberUtilisationDashboard() {
               title="Unable to load chamber workload"
               description={workload.error ?? "The workload service did not respond."}
               action={
-                <button type="button" onClick={workload.retry} className="h-8 rounded bg-brand-600 px-3 text-xs font-medium text-white hover:bg-brand-700">
+                <button type="button" onClick={workload.retry} className="h-8 rounded bg-nav px-3 text-xs font-medium text-white hover:bg-nav-2">
                   Retry
                 </button>
               }
@@ -176,13 +176,13 @@ export function ChamberUtilisationDashboard() {
             </div>
 
             {exportError && (
-              <div role="alert" className="mt-3 flex items-center gap-2 rounded border border-[#f6d6c3] bg-[#fdf0e8] px-3 py-2 text-xs text-[#a4471a]">
+              <div role="alert" className="mt-3 flex items-center gap-2 rounded border border-[#ffe2e2] bg-[#fef2f2] px-3 py-2 text-xs text-[#c10007]">
                 <AlertTriangle size={14} /> Excel export failed. {exportError}
               </div>
             )}
 
             {workload.status === "error" && (
-              <div role="alert" className="mt-3 flex items-center gap-2 rounded border border-[#f6d6c3] bg-[#fdf0e8] px-3 py-2 text-xs text-[#a4471a]">
+              <div role="alert" className="mt-3 flex items-center gap-2 rounded border border-[#ffe2e2] bg-[#fef2f2] px-3 py-2 text-xs text-[#c10007]">
                 <AlertTriangle size={14} /> Could not refresh – showing the last loaded data. {workload.error}
                 <button type="button" onClick={workload.retry} className="ml-auto font-medium underline">
                   Retry
@@ -191,8 +191,8 @@ export function ChamberUtilisationDashboard() {
             )}
 
             {notices.length > 0 && (
-              <div role="note" className="mt-3 flex gap-2 rounded border border-line bg-surface px-3 py-2 text-xs text-ink-2">
-                <Info size={14} className="mt-px shrink-0 text-brand-600" />
+              <div role="note" className="mt-3 flex gap-2 rounded border border-[#fee685] bg-[#fffbeb] px-3 py-2 text-xs text-[#973c00]">
+                <Info size={14} className="mt-px shrink-0 text-[#bb4d00]" />
                 <ul className="space-y-0.5">
                   {notices.map((n) => (
                     <li key={n}>{n}</li>
@@ -203,7 +203,7 @@ export function ChamberUtilisationDashboard() {
 
             {model.testFiltersActive && (
               <p className="mt-3 flex items-center gap-2 text-xs text-ink-2">
-                <Filter size={13} className="text-accent-600" />
+                <Filter size={13} className="text-ink-3" />
                 Showing only{" "}
                 <b className="font-semibold text-ink">
                   {[filters.testType, filters.productCategory, filters.testStatus]
@@ -262,19 +262,20 @@ function TimelineSkeleton() {
 }
 
 const BAR_BUTTON =
-  "inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded border border-white/20 px-2.5 text-[13px] font-medium text-white/90 outline-none transition-colors hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-white/60 disabled:opacity-50";
+  // RTMS secondary button.
+  "inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded border border-line bg-surface px-2.5 text-[13px] font-medium text-[#314158] outline-none transition-colors hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-brand-500/40 disabled:opacity-50";
 
 /** Single page header: title on the left, page actions on the right. */
 function AppBar({ preview, children }: { preview: boolean; children: React.ReactNode }) {
   return (
-    <header className="bg-nav text-white">
+    <header className="border-b border-line bg-surface text-ink">
       <div className="mx-auto flex min-h-14 w-full max-w-[1720px] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2 lg:px-6">
         <div className="flex min-w-0 items-baseline gap-3">
           <h1 className="whitespace-nowrap text-[17px] font-semibold tracking-tight">Chamber Utilisation</h1>
         </div>
         <div className="flex items-center gap-2.5">
           {preview && (
-            <span data-testid="preview-badge" className="rounded border border-[#f2c879]/60 bg-[#f2c879]/15 px-2 py-0.5 text-[11px] font-medium text-[#f6d79b]">
+            <span data-testid="preview-badge" className="rounded border border-[#fee685] bg-[#fffbeb] px-2 py-0.5 text-[11px] font-medium text-[#973c00]">
               Preview · made-up data
             </span>
           )}

@@ -45,12 +45,12 @@ const TOGGLE_H = 26;
 /** The temperature/humidity line under the runtime line. */
 const READINGS_H = 18;
 
-/** Bar palette per status – light fills with dark text, like the plant's existing UI. */
+/** Bar palette per status, from the RTMS palette: running blue, completed emerald, planned graphite (not started). */
 const BAR: Record<TestRun["status"] | "downtime", { bar: string; accent: string; text: string; label: string }> = {
-  planned: { bar: "bg-[#e3e0fb] ring-[#c5bef3]", accent: "bg-[#6b5ce7]", text: "text-[#3a2fb0]", label: "Planned" },
-  running: { bar: "bg-[#cddffb] ring-[#a7c3f3]", accent: "bg-[#2a6ad8]", text: "text-[#173f94]", label: "Running" },
-  completed: { bar: "bg-[#d0eedc] ring-[#a6dbbb]", accent: "bg-[#2f9257]", text: "text-[#17573a]", label: "Completed" },
-  downtime: { bar: "bg-[#fbdccc] ring-[#f2b597]", accent: "bg-[#e2733b]", text: "text-[#8f3a12]", label: "Downtime" },
+  planned: { bar: "bg-white ring-[#cad5e2]", accent: "bg-[#7b8494]", text: "text-[#45556c]", label: "Planned" },
+  running: { bar: "bg-[#dbeafe] ring-[#bedbff]", accent: "bg-[#3b7ddd]", text: "text-[#1447e6]", label: "Running" },
+  completed: { bar: "bg-[#d0fae5] ring-[#a4f4cf]", accent: "bg-[#12a37a]", text: "text-[#007a55]", label: "Completed" },
+  downtime: { bar: "bg-[#fef3c6] ring-[#fee685]", accent: "bg-[#e59a12]", text: "text-[#973c00]", label: "Downtime" },
 };
 
 type BarItem =
@@ -189,7 +189,7 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
       ) : (
         <div ref={container} className="relative isolate">
           {/* Header: pinned to the top of the window while the page scrolls; follows the chart sideways. */}
-          <div className="sticky top-0 z-20 flex border-b border-line-strong bg-surface-2 shadow-[0_1px_2px_rgb(16_24_40/0.05)]">
+          <div className="sticky top-0 z-20 flex border-b border-line-strong bg-surface-2 shadow-[0_1px_2px_rgb(15_23_42/0.04)]">
             <div className="flex shrink-0 items-end border-r border-line px-4 pb-2 text-[11px] font-semibold text-ink-2" style={{ width: LABEL_W }}>
               Chamber
             </div>
@@ -236,7 +236,7 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
                     key={chamber.id}
                     {...hoverBand(chamber.id)}
                     data-testid={`gantt-row-${chamber.id}`}
-                    className={`group relative flex flex-col border-b border-line-strong ${active === chamber.id ? "bg-brand-50" : i % 2 ? "bg-[#e7ecf3]" : "bg-[#f8fafc]"}`}
+                    className={`group relative flex flex-col border-b border-line-strong ${active === chamber.id ? "bg-brand-50" : i % 2 ? "bg-[#eef1f5]" : "bg-[#f8fafc]"}`}
                     style={{ height }}
                   >
                     {/* The whole label opens the chamber's panel; the ↗ link and the toggle sit above it. */}
@@ -244,7 +244,7 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
                       type="button"
                       aria-label={`${chamber.name}: workload for this range`}
                       onClick={() => onSelectChamber(chamber.id)}
-                      className="absolute inset-0 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500"
+                      className="absolute inset-0 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500/40"
                     />
                     <div className="pointer-events-none relative flex min-h-0 flex-1 flex-col justify-center gap-1.5 px-4 py-2">
                       <span className="flex items-baseline justify-between gap-2">
@@ -258,7 +258,7 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
                               aria-label={`Open ${chamber.name}`}
                               title={`Open ${chamber.name}`}
                               data-testid={`chamber-page-${chamber.id}`}
-                              className="pointer-events-auto inline-flex size-5 items-center justify-center rounded text-ink-3 outline-none hover:bg-brand-100 hover:text-brand-700 focus-visible:ring-2 focus-visible:ring-brand-500"
+                              className="pointer-events-auto inline-flex size-5 items-center justify-center rounded text-ink-3 outline-none hover:bg-brand-100 hover:text-brand-700 focus-visible:ring-2 focus-visible:ring-brand-500/40"
                             >
                               <ExternalLink size={13} aria-hidden />
                             </a>
@@ -286,7 +286,7 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
                         type="button"
                         onClick={() => toggle(chamber.id)}
                         aria-expanded={open}
-                        className="relative mx-4 mb-2 h-5 self-start rounded px-1.5 text-[11px] font-semibold text-brand-600 outline-none hover:bg-brand-100 focus-visible:ring-2 focus-visible:ring-brand-500"
+                        className="relative mx-4 mb-2 h-5 self-start rounded px-1.5 text-[11px] font-semibold text-brand-600 outline-none hover:bg-brand-100 focus-visible:ring-2 focus-visible:ring-brand-500/40"
                       >
                         {open ? "Show less" : `+${hidden} more tests`}
                       </button>
@@ -302,7 +302,7 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
                 <div aria-hidden className="pointer-events-none absolute inset-0">
                   {laidOut.map(({ chamber }, i) =>
                     active === chamber.id || i % 2 === 1 ? (
-                      <div key={chamber.id} className={`absolute inset-x-0 ${active === chamber.id ? "bg-brand-50" : "bg-[#eef1f6]"}`} style={{ top: tops[i], height: laidOut[i].height }} />
+                      <div key={chamber.id} className={`absolute inset-x-0 ${active === chamber.id ? "bg-brand-50" : "bg-[#f1f5f9]"}`} style={{ top: tops[i], height: laidOut[i].height }} />
                     ) : null,
                   )}
                 </div>
@@ -351,7 +351,7 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
                               onMouseLeave={tip.hide}
                               onFocus={(ev) => tip.showAtElement(ev.currentTarget, tooltip)}
                               onBlur={tip.hide}
-                              className={`hatch-planned absolute flex items-center overflow-hidden text-left text-[12px] font-semibold shadow-[0_1px_2px_rgb(16_24_40/0.08)] ring-1 ring-inset outline-none hover:brightness-95 focus-visible:ring-2 focus-visible:ring-brand-500 ${radius} ${BAR.downtime.bar} ${BAR.downtime.text}`}
+                              className={`hatch-planned absolute flex items-center overflow-hidden text-left text-[12px] font-semibold shadow-[0_1px_2px_rgb(15_23_42/0.06)] ring-1 ring-inset outline-none hover:brightness-95 focus-visible:ring-2 focus-visible:ring-brand-500/40 ${radius} ${BAR.downtime.bar} ${BAR.downtime.text}`}
                               style={{ left, width: w, top, height: BAR_H }}
                             >
                               {!clippedL && <span aria-hidden className={`absolute inset-y-0 left-0 w-[3px] ${BAR.downtime.accent}`} />}
@@ -392,10 +392,10 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
                             onMouseLeave={tip.hide}
                             onFocus={(ev) => tip.showAtElement(ev.currentTarget, tooltip)}
                             onBlur={tip.hide}
-                            className={`absolute flex items-center overflow-hidden text-left text-[12px] font-semibold shadow-[0_1px_2px_rgb(16_24_40/0.08)] ring-1 ring-inset outline-none transition-[filter] hover:brightness-95 focus-visible:ring-2 focus-visible:ring-brand-500 ${radius} ${style.bar} ${style.text}`}
+                            className={`absolute flex items-center overflow-hidden text-left text-[12px] font-semibold shadow-[0_1px_2px_rgb(15_23_42/0.06)] ring-1 ring-inset outline-none transition-[filter] hover:brightness-95 focus-visible:ring-2 focus-visible:ring-brand-500/40 ${radius} ${style.bar} ${style.text}`}
                             style={{ left, width: w, top, height: BAR_H }}
                           >
-                            {progressPx > 0 && <span aria-hidden className="absolute inset-y-0 left-0 bg-[#a3c1f4]" style={{ width: progressPx }} />}
+                            {progressPx > 0 && <span aria-hidden className="absolute inset-y-0 left-0 bg-[#bedbff]" style={{ width: progressPx }} />}
                             {!clippedL && <span aria-hidden className={`absolute inset-y-0 left-0 w-[3px] ${style.accent}`} />}
                             {w > 44 && <span className="relative truncate pl-3 pr-2">{t.testName}</span>}
                           </button>

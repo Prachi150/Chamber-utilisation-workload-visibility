@@ -77,7 +77,7 @@ export function ChamberMultiSelect({ chambers, value, onChange }: Props) {
         aria-labelledby="chamber-filter-label chamber-filter-value"
         onClick={() => (open ? setOpen(false) : openList())}
         className={`flex h-8 w-44 items-center gap-2 rounded border pl-2.5 pr-2 text-left text-[13px] text-ink outline-none transition-colors hover:border-line-strong focus-visible:border-brand-500 focus-visible:ring-2 focus-visible:ring-brand-100 ${
-          isAll ? "border-line bg-surface" : "border-brand-500 bg-brand-50"
+          isAll ? "border-line bg-surface" : "border-nav bg-surface"
         }`}
       >
         <span id="chamber-filter-value" className="flex-1 truncate">
@@ -90,7 +90,7 @@ export function ChamberMultiSelect({ chambers, value, onChange }: Props) {
         <div
           role="dialog"
           aria-label="Select chambers"
-          className="absolute left-0 top-[calc(100%+6px)] z-30 flex w-72 flex-col overflow-hidden rounded-lg border border-line bg-surface shadow-[0_12px_32px_rgb(16_24_40/0.16)]"
+          className="absolute left-0 top-[calc(100%+6px)] z-30 flex w-72 flex-col overflow-hidden rounded-lg border border-line bg-surface shadow-popover"
         >
           <div className="border-b border-line p-2">
             <div className="relative">

@@ -33,14 +33,14 @@ export function Drawer({ open, onClose, title, subtitle, children, footer }: Dra
   if (!open) return null;
   return createPortal(
     <div className="fixed inset-0 z-40 flex justify-end">
-      <div className="absolute inset-0 bg-[rgb(19_34_74/0.28)]" onClick={onClose} aria-hidden />
+      <div className="absolute inset-0 bg-[rgb(15_23_42/0.3)]" onClick={onClose} aria-hidden />
       <div
         ref={panel}
         role="dialog"
         aria-modal="true"
         aria-label={typeof title === "string" ? title : "Details"}
         tabIndex={-1}
-        className="relative flex h-full w-full max-w-[520px] flex-col bg-surface shadow-[-8px_0_24px_rgb(16_24_40/0.12)] outline-none"
+        className="relative flex h-full w-full max-w-[520px] flex-col bg-surface shadow-drawer outline-none"
       >
         <header className="flex items-start justify-between gap-4 border-b border-line bg-surface-2 px-5 py-3.5">
           <div className="min-w-0">

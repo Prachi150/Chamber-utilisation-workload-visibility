@@ -324,7 +324,7 @@ function HandOff({ label, href }: { label: string; href: string }) {
         href={href}
         target="_blank"
         rel="noopener noreferrer"
-        className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded bg-brand-600 px-3 text-xs font-medium text-white outline-none hover:bg-brand-700 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-1"
+        className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded bg-nav px-3 text-xs font-medium text-white outline-none hover:bg-nav-2 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-1"
       >
         {label} <ExternalLink size={13} aria-hidden />
       </a>

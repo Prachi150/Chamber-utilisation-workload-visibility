@@ -145,7 +145,7 @@ export function DateRangePicker({ selection, now, onApply }: Props) {
         <div
           role="dialog"
           aria-label="Select date range"
-          className="absolute left-0 top-[calc(100%+6px)] z-30 flex w-[600px] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-lg border border-line bg-surface shadow-[0_12px_32px_rgb(16_24_40/0.16)] sm:flex-row"
+          className="absolute left-0 top-[calc(100%+6px)] z-30 flex w-[600px] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-lg border border-line bg-surface shadow-popover sm:flex-row"
         >
           <ul role="listbox" aria-label="Presets" className="flex shrink-0 flex-row flex-wrap gap-0.5 border-b border-line p-2 sm:w-44 sm:flex-col sm:flex-nowrap sm:border-b-0 sm:border-r">
             <li>
@@ -154,7 +154,7 @@ export function DateRangePicker({ selection, now, onApply }: Props) {
                 role="option"
                 aria-selected={active === "custom"}
                 onClick={() => setActive("custom")}
-                className={`w-full rounded px-3 py-1.5 text-left text-[13px] ${active === "custom" ? "bg-brand-50 font-semibold text-brand-700" : "text-ink-2 hover:bg-surface-2 hover:text-ink"}`}
+                className={`w-full rounded px-3 py-1.5 text-left text-[13px] ${active === "custom" ? "bg-[#f1f5f9] font-semibold text-ink" : "text-ink-2 hover:bg-surface-2 hover:text-ink"}`}
               >
                 Custom
               </button>
@@ -166,7 +166,7 @@ export function DateRangePicker({ selection, now, onApply }: Props) {
                   role="option"
                   aria-selected={active === p.id}
                   onClick={() => applyPreset(p.id)}
-                  className={`w-full whitespace-nowrap rounded px-3 py-1.5 text-left text-[13px] ${active === p.id ? "bg-brand-50 font-semibold text-brand-700" : "text-ink-2 hover:bg-surface-2 hover:text-ink"}`}
+                  className={`w-full whitespace-nowrap rounded px-3 py-1.5 text-left text-[13px] ${active === p.id ? "bg-[#f1f5f9] font-semibold text-ink" : "text-ink-2 hover:bg-surface-2 hover:text-ink"}`}
                 >
                   {p.label}
                 </button>
@@ -195,7 +195,7 @@ export function DateRangePicker({ selection, now, onApply }: Props) {
             </div>
 
             <div className="mt-3 flex items-center justify-between gap-3 border-t border-line pt-3">
-              <p className={`text-[11px] ${error ? "text-[#b42318]" : "text-ink-3"}`} role={error ? "alert" : undefined}>
+              <p className={`text-[11px] ${error ? "text-[#c10007]" : "text-ink-3"}`} role={error ? "alert" : undefined}>
                 {error ?? (selectingEnd ? "Now pick the end date." : columns ? `Shown ${COLUMN_UNIT[columns]} by ${COLUMN_UNIT[columns]}.` : "")}
               </p>
               <div className="flex shrink-0 gap-2">

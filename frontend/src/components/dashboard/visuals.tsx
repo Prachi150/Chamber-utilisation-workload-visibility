@@ -3,11 +3,12 @@ import type { WorkloadRowStatus } from "@/lib/utilisation/aggregate";
 /* ---------------------------- Status chips ---------------------------- */
 
 const STATUS_STYLE: Record<WorkloadRowStatus, { label: string; chip: string; dot: string }> = {
-  running: { label: "Running", chip: "bg-brand-50 text-brand-700 ring-brand-100", dot: "bg-brand-500" },
-  planned: { label: "Planned", chip: "bg-accent-50 text-accent-600 ring-[#e2dcfb]", dot: "bg-accent-600" },
-  completed: { label: "Completed", chip: "bg-[#e9f6ee] text-[#1d6b3e] ring-[#cfead9]", dot: "bg-[#2f9257]" },
+  // RTMS status badges: blue-50/700, emerald-50/700, slate-100/600, amber-50/800.
+  running: { label: "Running", chip: "bg-[#eff6ff] text-[#1447e6] ring-[#bedbff]", dot: "bg-[#3b7ddd]" },
+  planned: { label: "Planned", chip: "bg-[#f1f5f9] text-[#45556c] ring-[#cad5e2]", dot: "bg-[#7b8494]" },
+  completed: { label: "Completed", chip: "bg-[#ecfdf5] text-[#007a55] ring-[#a4f4cf]", dot: "bg-[#12a37a]" },
   idle: { label: "Idle", chip: "bg-surface-2 text-ink-2 ring-line", dot: "bg-ink-3" },
-  down: { label: "Down", chip: "bg-[#fdf0e8] text-[#a4471a] ring-[#f6d6c3]", dot: "bg-downtime" },
+  down: { label: "Down", chip: "bg-[#fffbeb] text-[#973c00] ring-[#fee685]", dot: "bg-downtime" },
 };
 
 export function StatusChip({ status }: { status: WorkloadRowStatus }) {
