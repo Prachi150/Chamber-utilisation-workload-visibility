@@ -84,7 +84,7 @@ test("signs in only from the link's ?token=, then loads every chamber with pagin
 test("a running THB test on Chamber 01 opens with its LG fields", async ({ page }) => {
   await replayIOsense(page);
   await openSignedIn(page, `${NOW}&range=currentMonth`);
-  await page.getByRole("button", { name: /^THB, Chamber 01, Running/ }).click();
+  await page.getByRole("button", { name: /^THB, Chamber 01, In Progress/ }).click();
   const drawer = page.getByRole("dialog");
   for (const field of ["EBR00000001", "INHOUSE", "inspector.one@example.com", "REF - Refrigerator", "Inspector"]) await expect(drawer).toContainText(field);
   // No device or test IDs on screen.
@@ -251,6 +251,28 @@ test("without a chamber page address in the settings, no IOsense links are shown
   await expect(page.locator('[data-testid^="chamber-page-"]')).toHaveCount(0);
   await page.getByTestId("gantt-row-LGPLC_J1").click();
   await expect(page.getByRole("dialog").getByRole("link", { name: /^Open Chamber/ })).toHaveCount(0);
+});
+
+test("shows LG's five statuses and the four KPIs for the range", async ({ page }) => {
+  await replayIOsense(page);
+  await openSignedIn(page, `${NOW}&range=currentMonth`);
+  const legend = page.locator("#test-timeline header");
+  for (const status of ["Not Started", "In Progress", "Downtime", "Cancelled", "Completed"]) await expect(legend).toContainText(status);
+  await expect(page.getByRole("button", { name: /^Durability, Chamber 04, Cancelled/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^THB Test, Chamber 05, Downtime/ })).toBeVisible();
+
+  const kpis = page.getByTestId("kpis");
+  for (const label of ["Overall Utilization", "Total Active Tests", "Total Idle Chambers", "Total Inactive Chambers"]) await expect(kpis).toContainText(label);
+  // Chamber 08 has no tests at all; it is the one inactive chamber.
+  await expect(kpis.getByText("Total Inactive Chambers").locator("..")).toContainText("01");
+  await expect(kpis.getByText("Overall Utilization").locator("..")).toContainText(/\d+%/);
+
+  await page.getByRole("button", { name: /^Test status/ }).click();
+  await expect(page.getByRole("listbox", { name: "Test status" }).getByRole("option")).toHaveText(["All", "Not Started", "In Progress", "Downtime", "Cancelled", "Completed"]);
+  await page.getByRole("option", { name: "Cancelled" }).click();
+  await expect(page.locator('[data-testid^="gantt-bar-"]')).toHaveCount(1);
+  await expect(page.getByText("Showing only")).toContainText("Showing only Cancelled tests.");
+  await page.screenshot({ path: `${SHOTS}/32-kpis-statuses.png` });
 });
 
 test("a big range loads only the dates on screen", async ({ page }) => {

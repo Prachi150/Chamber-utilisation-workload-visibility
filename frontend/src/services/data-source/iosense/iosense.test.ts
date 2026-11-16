@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createEngine, chamberStats, type WorkloadFilters } from "@/lib/utilisation/aggregate";
+import { createEngine, chamberNow, chamberStats, type WorkloadFilters } from "@/lib/utilisation/aggregate";
 import { toReadings, toTestRun, type RawTestLog } from "./adapter";
 import { formatDaysHours } from "@/lib/format";
 import { iosenseLiveSource } from "./iosenseDataSource";
@@ -50,6 +50,24 @@ describe("IOsense test log → TestRun", () => {
     const blip = toTestRun(row({ status: "Not Started", startDateTime: "2026-10-01T09:03:48Z", endDateTime: "2026-10-01T09:03:54Z" }), NOW)!;
     expect(blip.status).toBe("completed");
     expect(blip.actualEnd! - blip.actualStart!).toBe(6_000);
+  });
+
+  it("trusts 'Cancelled' always and 'Downtime' while the test is still on", () => {
+    expect(toTestRun(row({ status: "Cancelled" }), NOW)!.status).toBe("cancelled");
+    expect(toTestRun(row({ status: "Cancelled", startDateTime: "2026-11-05T00:00:00Z", endDateTime: "2026-11-06T00:00:00Z" }), NOW)!.status).toBe("cancelled");
+    const on = { startDateTime: "2026-10-30T00:00:00Z", endDateTime: "2026-11-02T00:00:00Z" };
+    expect(toTestRun(row({ status: "Downtime", ...on }), NOW)!.status).toBe("downtime");
+    expect(toTestRun(row({ status: "Downtime" }), NOW)!.status).toBe("completed"); // ended 10 Oct
+  });
+
+  it("a cancelled test is listed but is not chamber time; a test in downtime still is", async () => {
+    stubIOsense();
+    const data = await iosenseLiveSource.getWorkload(october, { asOf: NOW });
+    const engine = createEngine(data, ALL);
+    const k1 = chamberStats(engine, engine.byId.get("LGPLC_K1")!, { start: Date.parse("2026-10-20T04:30:00Z"), end: Date.parse("2026-10-25T04:30:00Z") }, true);
+    expect(k1.tests.some((t) => t.id === "LGPLC_K1-CXL")).toBe(true);
+    const h1 = engine.byId.get("LGPLC_H1")!;
+    expect(chamberNow(engine, h1).state).toBe("down");
   });
 
   it("cleans whitespace and drops rows without a start date", () => {

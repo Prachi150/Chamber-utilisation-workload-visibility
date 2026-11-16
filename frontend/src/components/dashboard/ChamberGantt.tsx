@@ -45,10 +45,11 @@ const TOGGLE_H = 26;
 /** The temperature/humidity line under the runtime line. */
 const READINGS_H = 18;
 
-/** Bar palette per status, from the RTMS palette: running blue, completed emerald, planned graphite (not started). */
+/** Bar palette per LG status, in RTMS colours: not started graphite, in progress blue, downtime amber, cancelled red, completed emerald. */
 const BAR: Record<TestRun["status"] | "downtime", { bar: string; accent: string; text: string; label: string }> = {
-  planned: { bar: "bg-white ring-[#cad5e2]", accent: "bg-[#7b8494]", text: "text-[#45556c]", label: "Planned" },
-  running: { bar: "bg-[#eff6ff] ring-[#bedbff]", accent: "bg-[#3b7ddd]", text: "text-[#1447e6]", label: "Running" },
+  planned: { bar: "bg-white ring-[#cad5e2]", accent: "bg-[#7b8494]", text: "text-[#45556c]", label: "Not Started" },
+  running: { bar: "bg-[#eff6ff] ring-[#bedbff]", accent: "bg-[#3b7ddd]", text: "text-[#1447e6]", label: "In Progress" },
+  cancelled: { bar: "bg-[#fef2f2] ring-[#ffc9c9]", accent: "bg-[#dc2626]", text: "text-[#c10007]", label: "Cancelled" },
   completed: { bar: "bg-[#ecfdf5] ring-[#a4f4cf]", accent: "bg-[#12a37a]", text: "text-[#007a55]", label: "Completed" },
   downtime: { bar: "bg-[#fffbeb] ring-[#fee685]", accent: "bg-[#e59a12]", text: "text-[#973c00]", label: "Downtime" },
 };
@@ -154,8 +155,6 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
   });
   // Runtime/downtime is slow in IOsense; say how far it has got for the chambers on screen.
   const runDownDone = machineTime?.loading ? rows.filter((r) => r.chamber.id in machineTime.byChamber).length : null;
-  // Downtime is only in the legend when there are downtime bars to explain (IOsense reports totals, not slots).
-  const anyDowntime = laidOut.some((r) => r.lanes.some((l) => l.item.kind === "downtime"));
 
   return (
     <Card
@@ -171,7 +170,7 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
             </span>
           )}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            {(["planned", "running", "completed", ...(anyDowntime ? (["downtime"] as const) : [])] as const).map((k) => (
+            {(["planned", "running", "downtime", "cancelled", "completed"] as const).map((k) => (
               <span key={k} className="inline-flex items-center gap-1.5 text-[11px] text-ink-2">
                 <span aria-hidden className={`relative inline-block h-3 w-5 overflow-hidden rounded-[3px] ring-1 ring-inset ${BAR[k].bar}`}>
                   <span className={`absolute inset-y-0 left-0 w-[3px] ${BAR[k].accent}`} />

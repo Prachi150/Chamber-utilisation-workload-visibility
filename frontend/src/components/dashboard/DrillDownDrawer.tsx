@@ -249,14 +249,14 @@ function TestSummary({ test, now, onOpenChamber }: { test: TestRun; now: number;
   const span = displaySpan(test);
   const plannedHours = (test.plannedEnd - test.plannedStart) / HOUR_MS;
   const elapsed = test.actualStart ? (Math.min(now, test.actualEnd ?? now) - test.actualStart) / HOUR_MS : 0;
-  const progress = test.status === "running" ? Math.min(100, (elapsed / ((span.end - span.start) / HOUR_MS)) * 100) : test.status === "completed" ? 100 : 0;
+  const progress = test.status === "running" || test.status === "downtime" ? Math.min(100, (elapsed / ((span.end - span.start) / HOUR_MS)) * 100) : test.status === "completed" ? 100 : 0;
   return (
     <div className="space-y-5">
       <div className="flex items-center gap-2">
         <StatusChip status={test.status} />
         <span className="text-xs text-ink-3">{test.testType}</span>
       </div>
-      {test.status === "running" && (
+      {(test.status === "running" || test.status === "downtime") && (
         <div>
           <div className="flex justify-between text-[11px] text-ink-3">
             <span>{formatDuration(elapsed)} elapsed</span>

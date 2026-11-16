@@ -19,7 +19,7 @@ export interface DashboardFilterState extends WorkloadFilters {
   range: RangeSelection;
 }
 
-const STATUSES: TestStatus[] = ["running", "planned", "completed"];
+const STATUSES: TestStatus[] = ["planned", "running", "downtime", "cancelled", "completed"];
 
 export const defaultFilters = (): DashboardFilterState => ({
   granularity: "week",

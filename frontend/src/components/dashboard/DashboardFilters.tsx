@@ -9,10 +9,12 @@ import { FilterSelect, type Option } from "@/components/ui/Controls";
 import { DateRangePicker } from "./DateRangePicker";
 import { ChamberMultiSelect } from "./ChamberMultiSelect";
 
-const STATUS_OPTIONS: Option<TestStatus | "all">[] = [
+export const STATUS_OPTIONS: Option<TestStatus | "all">[] = [
   { value: "all", label: "All" },
-  { value: "running", label: "Running" },
-  { value: "planned", label: "Planned" },
+  { value: "planned", label: "Not Started" },
+  { value: "running", label: "In Progress" },
+  { value: "downtime", label: "Downtime" },
+  { value: "cancelled", label: "Cancelled" },
   { value: "completed", label: "Completed" },
 ];
 

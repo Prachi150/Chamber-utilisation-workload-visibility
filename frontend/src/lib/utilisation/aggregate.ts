@@ -138,6 +138,11 @@ export function chamberStats(engine: Engine, idx: ChamberIndex, w: Range, collec
       anyTest.push({ start, end });
       if (matches) (seg.kind === "actual" ? matchedActual : matchedPlanned).push({ start, end });
     }
+    // Cancelled tests have no chamber time but are still listed and drawn where they were booked.
+    if (!segments.length) {
+      const span = displaySpan(test);
+      touches = span.start < eff.end && span.end > eff.start;
+    }
     if (collect && matches && touches) stats.tests.push(test);
   }
   stats.occupiedActualHours = unionHours(matchedActual);
@@ -236,7 +241,9 @@ export function chamberNow(engine: Engine, idx: ChamberIndex): ChamberNow {
   const runningTests = idx.tests.map((t) => t.test).filter((t) => t.status === "running");
   const running = runningTests.sort((a, b) => displaySpan(b).end - displaySpan(a).end)[0];
   const down = idx.downtime.find(({ event }) => event.start <= now && event.end > now)?.event;
-  const busyUntil = running ? displaySpan(running).end : down?.end;
+  // A test in LG's "Downtime" status also means the chamber is stopped right now.
+  const downTest = idx.tests.map((t) => t.test).find((t) => t.status === "downtime");
+  const busyUntil = running ? displaySpan(running).end : (down?.end ?? (downTest ? displaySpan(downTest).end : undefined));
   const after = busyUntil ?? now;
   const nextTest = idx.tests
     .map((t) => t.test)
@@ -247,7 +254,7 @@ export function chamberNow(engine: Engine, idx: ChamberIndex): ChamberNow {
     .filter((d) => d.start >= after)
     .sort((a, b) => a.start - b.start)[0];
   let idleSince: number | undefined;
-  if (!running && !down) {
+  if (!running && !down && !downTest) {
     const ends = [
       ...idx.tests.filter(({ test }) => test.status === "completed").map(({ test }) => test.actualEnd ?? 0),
       ...idx.downtime.filter(({ event }) => event.end <= now).map(({ event }) => event.end),
@@ -255,7 +262,8 @@ export function chamberNow(engine: Engine, idx: ChamberIndex): ChamberNow {
     idleSince = ends.length ? Math.max(...ends) : undefined;
   }
   return {
-    state: running ? "running" : down ? "down" : "idle",
+    // A test in "Downtime" means the chamber has stopped, whatever else is booked in it.
+    state: downTest ? "down" : running ? "running" : down ? "down" : "idle",
     currentTest: running,
     runningCount: runningTests.length,
     currentDowntime: down,

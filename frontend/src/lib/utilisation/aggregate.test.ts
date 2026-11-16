@@ -24,7 +24,7 @@ const close = (a: number, b: number) => expect(Math.abs(a - b)).toBeLessThan(1e-
 describe("test data", () => {
   it("has LG's 12 chambers with running, planned and completed tests", () => {
     expect(data.chambers).toHaveLength(12);
-    expect(new Set(data.tests.map((t) => t.status))).toEqual(new Set(["running", "planned", "completed"]));
+    expect(new Set(data.tests.map((t) => t.status))).toEqual(new Set(["running", "planned", "completed", "cancelled"]));
   });
 });
 

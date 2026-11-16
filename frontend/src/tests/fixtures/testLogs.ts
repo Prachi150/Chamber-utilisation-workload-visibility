@@ -67,6 +67,36 @@ export const KNOWN_ROWS = {
     plannedDuration: 48,
     status: "In Progress",
   },
+  /** Stored "Cancelled": shown, but never chamber time. */
+  cancelled: {
+    _id: "LGPLC_K1-CXL",
+    devID: "LGPLC_K1",
+    testName: "Durability",
+    testType: "Reliability",
+    productCategory: "REF - Refrigerator",
+    partName: "Compressor",
+    partNumber: "EBR00000003",
+    supplierName: "INHOUSE",
+    startDateTime: "2026-10-20T04:30:00.000Z",
+    endDateTime: "2026-10-25T04:30:00.000Z",
+    plannedDuration: 120,
+    status: "Cancelled",
+  },
+  /** Stored "Downtime" and still on at 31 Oct 2026: the chamber is stopped. */
+  downtime: {
+    _id: "LGPLC_H1-DWN",
+    devID: "LGPLC_H1",
+    testName: "THB Test",
+    testType: "Reliability",
+    productCategory: "WM - Washing Machine",
+    partName: "Control panel",
+    partNumber: "EBR00000004",
+    supplierName: "INHOUSE",
+    startDateTime: "2026-10-28T04:30:00.000Z",
+    endDateTime: "2026-11-03T04:30:00.000Z",
+    plannedDuration: 144,
+    status: "Downtime",
+  },
 } satisfies Record<string, RawTestLog>;
 
 /** Six samples tested together in Chamber 11, 12–16 Oct 2026 – more overlapping tests than a row shows at once. */

@@ -275,7 +275,7 @@ test("test-type filter shows only matching test plans", async ({ page }) => {
   await open(page);
   await page.getByRole("button", { name: /^Test type/ }).click();
   await page.getByRole("listbox", { name: "Test type" }).getByRole("option", { name: "Reliability" }).click();
-  await expect(page.getByText("Showing only")).toBeVisible();
+  await expect(page.getByText("Showing only")).toContainText("Showing only Reliability tests.");
   const names = await bars(page).evaluateAll((els) => els.map((e) => (e.getAttribute("aria-label") ?? "").split(", ")[0]));
   expect(names.length).toBeGreaterThan(0);
   for (const name of names) expect(MP_NAMES).not.toContain(name);

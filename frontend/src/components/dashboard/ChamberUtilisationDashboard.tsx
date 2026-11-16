@@ -12,9 +12,10 @@ import { getDataSource, type ChamberDataSource } from "@/services/data-source";
 import { loadRuntimeConfig, previewOn } from "@/lib/runtimeConfig";
 import { exportWorkloadWorkbook } from "@/services/exportWorkbook";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { DashboardFilters } from "./DashboardFilters";
+import { DashboardFilters, STATUS_OPTIONS } from "./DashboardFilters";
 import { DrillDownDrawer, type ChamberLink, type DrillSelection } from "./DrillDownDrawer";
 import { ChamberGantt } from "./ChamberGantt";
+import { KpiCards, kpiFigures } from "./KpiCards";
 import { SignInRequired } from "./SignInRequired";
 
 /** Signs in from a `?token=` link, if there is one. Resolves to why it failed, if it did. */
@@ -82,6 +83,7 @@ export function ChamberUtilisationDashboard() {
     return (chamberId) => page(chamberId, { from: shown.start, to: shown.end });
   }, [source, shown]);
   const model = useMemo(() => (engine && shown ? buildDashboardModel(engine, shown) : null), [engine, shown]);
+  const kpis = useMemo(() => (model ? kpiFigures(model.chamberRows, model.kpis.total.utilisation) : null), [model]);
 
   const selectChamber = useCallback((chamberId: string) => setSelection({ kind: "chamber", chamberId }), []);
   const selectTest = useCallback((testId: string) => setSelection({ kind: "test", testId }), []);
@@ -175,6 +177,12 @@ export function ChamberUtilisationDashboard() {
               />
             </div>
 
+            {kpis && (
+              <div className="mt-5">
+                <KpiCards figures={kpis} />
+              </div>
+            )}
+
             {exportError && (
               <div role="alert" className="mt-4 flex items-center gap-2 rounded-xl border border-[#ffe2e2] bg-[#fef2f2] px-3 py-2 text-xs text-[#c10007]">
                 <AlertTriangle size={14} /> Excel export failed. {exportError}
@@ -206,7 +214,7 @@ export function ChamberUtilisationDashboard() {
                 <Filter size={13} className="text-ink-3" />
                 Showing only{" "}
                 <b className="font-semibold text-ink">
-                  {[filters.testType, filters.productCategory, filters.testStatus]
+                  {[filters.testType, filters.productCategory, filters.testStatus === "all" ? "all" : (STATUS_OPTIONS.find((o) => o.value === filters.testStatus)?.label ?? filters.testStatus)]
                     .filter((v) => v !== "all")
                     .join(" · ")}
                 </b>{" "}

@@ -15,7 +15,11 @@ export type TestType = string;
 export type ProductCategory = string;
 
 /** Lifecycle status of a reliability test, derived relative to "now". */
-export type TestStatus = "running" | "planned" | "completed";
+/**
+ * LG's test statuses: planned = "Not Started", running = "In Progress", "Downtime", "Cancelled", "Completed".
+ * Cancelled tests are shown but never count as chamber use.
+ */
+export type TestStatus = "running" | "planned" | "completed" | "downtime" | "cancelled";
 
 export type DowntimeReason = "maintenance" | "calibration" | "breakdown";
 

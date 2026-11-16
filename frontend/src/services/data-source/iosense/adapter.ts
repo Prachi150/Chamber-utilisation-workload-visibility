@@ -71,7 +71,7 @@ export function toChamber(device: ChamberDevice): Chamber {
  * Turns a test log into a TestRun, or null when it has no usable start time.
  *
  * Status rule – the same one LG's own web app applies:
- *   - "Completed" is trusted.
+ *   - "Completed" and "Cancelled" are trusted; "Downtime" is trusted while the test is still on.
  *   - Otherwise the dates decide: ended before now → completed, spanning now → running,
  *     starting after now → planned.
  * The stored label often lags: Chamber 12 rows stored as "Not Started" are shown as
@@ -86,9 +86,14 @@ export function toTestRun(raw: RawTestLog, now: number): TestRun | null {
   if (end == null || end < start) end = plannedHours != null ? start + plannedHours * HOUR : start;
   const plannedEnd = plannedHours != null && plannedHours > 0 ? start + plannedHours * HOUR : end;
 
+  // Stored "Completed" and "Cancelled" are final. "Downtime" holds while the test is still on;
+  // otherwise the dates decide, as on LG's own pages.
+  const stored = str(raw.status).toLowerCase();
   let status: TestStatus;
-  if (str(raw.status) === "Completed") status = "completed";
+  if (stored === "completed") status = "completed";
+  else if (stored === "cancelled" || stored === "canceled") status = "cancelled";
   else if (end <= now) status = "completed";
+  else if (stored === "downtime" && start <= now) status = "downtime";
   else if (start <= now) status = "running";
   else status = "planned";
 
@@ -112,7 +117,7 @@ export function toTestRun(raw: RawTestLog, now: number): TestRun | null {
   if (status === "completed") {
     run.actualStart = start;
     run.actualEnd = end;
-  } else if (status === "running") {
+  } else if (status === "running" || status === "downtime") {
     run.actualStart = start;
     run.expectedEnd = end;
   }

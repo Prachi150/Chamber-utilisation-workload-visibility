@@ -45,6 +45,11 @@ export function occupancySegments(test: TestRun, now: number): Segment[] {
       return test.actualStart != null && test.actualEnd != null
         ? [{ start: test.actualStart, end: test.actualEnd, kind: "actual" }]
         : [];
+    // A cancelled test did not run as planned: it never counts as chamber use.
+    case "cancelled":
+      return [];
+    // A test in downtime still holds the chamber.
+    case "downtime":
     case "running": {
       const start = test.actualStart ?? test.plannedStart;
       const end = test.expectedEnd ?? test.plannedEnd;

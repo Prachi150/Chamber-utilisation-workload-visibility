@@ -5,7 +5,7 @@ import type { UtilisationDefinition } from "@/lib/utilisation/definition";
 import { displaySpan, HOUR_MS } from "@/lib/utilisation/intervals";
 import type { Period } from "@/lib/utilisation/periods";
 
-const STATUS_LABEL = { running: "Running", planned: "Planned", completed: "Completed" } as const;
+const STATUS_LABEL = { planned: "Not Started", running: "In Progress", downtime: "Downtime", cancelled: "Cancelled", completed: "Completed" } as const;
 const DATE_FMT = "dd mmm yyyy hh:mm";
 
 const head = (value: string) => ({ value, fontWeight: "bold" as const, backgroundColor: "#E8EEF9" });
