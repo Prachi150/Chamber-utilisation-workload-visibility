@@ -70,8 +70,13 @@ test("signs in only from the link's ?token=, then loads every chamber with pagin
   ]);
   expect(calls.some((c) => /update/i.test(c.path))).toBe(false);
   // Filters use LG's own wording.
-  await expect(page.getByLabel("Test type").locator("option")).toContainText(["All", "MP", "Reliability"]);
-  await expect(page.getByLabel("Product category").locator("option")).toContainText(["AC - Air Conditioner", "REF - Refrigerator"]);
+  await page.getByRole("button", { name: /^Test type/ }).click();
+  await expect(page.getByRole("listbox", { name: "Test type" }).getByRole("option")).toContainText(["All", "MP", "Reliability"]);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: /^Product category/ }).click();
+  await expect(page.getByRole("listbox", { name: "Product category" }).getByRole("option")).toContainText(["All", "AC - Air Conditioner", "REF - Refrigerator"]);
+  await page.screenshot({ path: `${SHOTS}/31-filter-dropdown.png` });
+  await page.keyboard.press("Escape");
   await page.screenshot({ path: `${SHOTS}/22-iosense-live.png`, fullPage: true });
   expect(errors).toEqual([]);
 });

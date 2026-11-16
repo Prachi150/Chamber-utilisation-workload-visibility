@@ -273,7 +273,8 @@ test("the page scrolls with the browser scrollbar; the date header sticks to the
 
 test("test-type filter shows only matching test plans", async ({ page }) => {
   await open(page);
-  await page.getByLabel("Test type").selectOption("Reliability");
+  await page.getByRole("button", { name: /^Test type/ }).click();
+  await page.getByRole("listbox", { name: "Test type" }).getByRole("option", { name: "Reliability" }).click();
   await expect(page.getByText("Showing only")).toBeVisible();
   const names = await bars(page).evaluateAll((els) => els.map((e) => (e.getAttribute("aria-label") ?? "").split(", ")[0]));
   expect(names.length).toBeGreaterThan(0);
