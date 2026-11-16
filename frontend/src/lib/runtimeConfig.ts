@@ -12,6 +12,8 @@ export interface RuntimeConfig {
   iosenseOrganisation?: string;
   /** A chamber's own IOsense page, e.g. "http://10.102.120.46/…?devID={devID}"; links appear when set. */
   chamberPageUrl?: string;
+  /** Made-up data instead of IOsense, for working on the dashboard outside LG. Never set at LG. */
+  preview?: boolean;
 }
 
 let current: RuntimeConfig = {};
@@ -25,7 +27,7 @@ export function loadRuntimeConfig(): Promise<RuntimeConfig> {
     .then((res) => (res.ok ? res.json() : {}))
     .catch(() => ({}))
     .then((json: Record<string, unknown>) => {
-      current = { iosenseApiUrl: text(json?.iosenseApiUrl), iosenseOrganisation: text(json?.iosenseOrganisation), chamberPageUrl: text(json?.chamberPageUrl) };
+      current = { iosenseApiUrl: text(json?.iosenseApiUrl), iosenseOrganisation: text(json?.iosenseOrganisation), chamberPageUrl: text(json?.chamberPageUrl), preview: json?.preview === true };
       return current;
     });
   return loading;
@@ -33,3 +35,6 @@ export function loadRuntimeConfig(): Promise<RuntimeConfig> {
 
 /** Settings loaded so far (empty until loadRuntimeConfig resolves, and on the server). */
 export const runtimeConfig = (): RuntimeConfig => current;
+
+/** Preview mode (made-up data): on when the site's settings say so, and always under `next dev`. */
+export const previewOn = (): boolean => current.preview === true || process.env.NODE_ENV === "development";

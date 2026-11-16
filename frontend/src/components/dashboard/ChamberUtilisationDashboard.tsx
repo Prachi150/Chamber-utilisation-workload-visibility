@@ -9,7 +9,7 @@ import { ACTIVE_DEFINITION } from "@/lib/utilisation/definition";
 import { buildPeriod, type Range } from "@/lib/utilisation/periods";
 import { autoScale, type TimeScale } from "@/lib/timeline/scale";
 import { getDataSource, type ChamberDataSource } from "@/services/data-source";
-import { loadRuntimeConfig } from "@/lib/runtimeConfig";
+import { loadRuntimeConfig, previewOn } from "@/lib/runtimeConfig";
 import { exportWorkloadWorkbook } from "@/services/exportWorkbook";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { DashboardFilters } from "./DashboardFilters";
@@ -33,11 +33,20 @@ export function ChamberUtilisationDashboard() {
   // Set on the client once the site's dashboard-config.json (the IOsense address) is read and any
   // `?token=` link has signed in: nothing loads, or asks to sign in, before that.
   const [source, setSource] = useState<ChamberDataSource | null>(null);
+  const [preview, setPreview] = useState(false);
   const [linkError, setLinkError] = useState<string | null>(null);
   const linkSignIn = useRef<Promise<string | null> | null>(null);
   useEffect(() => {
     let alive = true;
     loadRuntimeConfig().then(async () => {
+      // Outside LG (our server, `next dev`): made-up data through the same IOsense code.
+      if (previewOn()) {
+        linkSignIn.current ??= import("@/services/data-source/iosense/preview").then(({ startPreview }) => {
+          startPreview();
+          return null;
+        });
+        if (alive) setPreview(true);
+      }
       const ds = getDataSource();
       linkSignIn.current ??= signInFromLink(ds); // once, even if React re-runs this effect
       const error = await linkSignIn.current;
@@ -124,7 +133,7 @@ export function ChamberUtilisationDashboard() {
   return (
     // The page scrolls with the browser's own scrollbar; the timeline never scrolls inside itself.
     <div className="flex min-h-full flex-1 flex-col">
-      <AppBar>
+      <AppBar preview={preview}>
         <button type="button" onClick={exportExcel} disabled={!model || exporting} className={BAR_BUTTON}>
           {exporting ? <Loader2 size={13} className="animate-spin" /> : <FileSpreadsheet size={13} />} Export Excel
         </button>
@@ -256,14 +265,21 @@ const BAR_BUTTON =
   "inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded border border-white/20 px-2.5 text-[13px] font-medium text-white/90 outline-none transition-colors hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-white/60 disabled:opacity-50";
 
 /** Single page header: title on the left, page actions on the right. */
-function AppBar({ children }: { children: React.ReactNode }) {
+function AppBar({ preview, children }: { preview: boolean; children: React.ReactNode }) {
   return (
     <header className="bg-nav text-white">
       <div className="mx-auto flex min-h-14 w-full max-w-[1720px] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2 lg:px-6">
         <div className="flex min-w-0 items-baseline gap-3">
           <h1 className="whitespace-nowrap text-[17px] font-semibold tracking-tight">Chamber Utilisation</h1>
         </div>
-        <div className="flex items-center gap-2.5">{children}</div>
+        <div className="flex items-center gap-2.5">
+          {preview && (
+            <span data-testid="preview-badge" className="rounded border border-[#f2c879]/60 bg-[#f2c879]/15 px-2 py-0.5 text-[11px] font-medium text-[#f6d79b]">
+              Preview · made-up data
+            </span>
+          )}
+          {children}
+        </div>
       </div>
     </header>
   );

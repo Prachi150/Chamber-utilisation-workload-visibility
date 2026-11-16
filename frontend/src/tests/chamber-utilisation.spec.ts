@@ -14,6 +14,11 @@ const SHOTS = "test-results/screenshots";
 /** Test names that belong to type "MP" in the fixture. */
 const MP_NAMES = [...MP_TESTS, "Adhesion test"];
 
+// This server may run in preview mode (made-up data); tests bring their own stand-in IOsense.
+test.beforeEach(async ({ page }) => {
+  await page.route("**/dashboard-config.json", (route) => route.fulfill({ path: "public/dashboard-config.json" }));
+});
+
 const replayed = new WeakSet<Page>();
 async function open(page: Page, query = "") {
   const errors: string[] = [];

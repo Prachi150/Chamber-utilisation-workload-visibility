@@ -4,6 +4,8 @@ Data comes from LG's on-prem IOsense (`http://10.102.120.46:3002`), which is rea
 
 Code: `frontend/src/services/data-source/iosense/` (`config.ts`, `auth.ts`, `source.ts`, `adapter.ts`, `iosenseDataSource.ts`).
 
+**Preview mode** (made-up data) is for working on the dashboard outside LG: our server's web server is started with `PREVIEW=1`, which adds `"preview": true` to the settings it serves, and `next dev` turns it on by itself. The dashboard then answers its own IOsense calls from the test fixtures, moved forward so today always has data, and shows "Preview · made-up data" in the header. Never set `PREVIEW=1` at LG.
+
 Tests cannot reach IOsense either. They run against a stand-in (`frontend/src/tests/replay.ts`, and a `fetch` stub in `iosense.test.ts`) that follows the recorded API contract and serves made-up rows (`frontend/src/tests/fixtures/testLogs.ts`). None of this ships in the app.
 
 The API was mapped from cURL dumps of LG's web app, kept in the repo root and git-ignored (`/*.txt`, `/*.csv`): they hold a bearer token and customer data.

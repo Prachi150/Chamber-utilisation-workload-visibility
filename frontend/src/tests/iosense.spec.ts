@@ -17,6 +17,11 @@ const NOW = "now=2026-10-31T06:45";
 // LG's users are in India; "Current Month" here must equal "This Month" on LG's pages.
 test.use({ timezoneId: "Asia/Kolkata" });
 
+// This server may run in preview mode (made-up data); tests bring their own stand-in IOsense.
+test.beforeEach(async ({ page }) => {
+  await page.route("**/dashboard-config.json", (route) => route.fulfill({ path: "public/dashboard-config.json" }));
+});
+
 const rows = (page: Page) => page.locator('[data-testid^="gantt-row-"]');
 
 test("signs in only from the link's ?token=, then loads every chamber with paging", async ({ page }) => {
