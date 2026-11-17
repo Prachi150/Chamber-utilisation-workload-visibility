@@ -269,7 +269,6 @@ function AppBar({ preview, children }: { preview: boolean; children: React.React
           <h1 className="truncate text-lg font-bold leading-tight text-ink">Chamber Utilisation</h1>
         </div>
         <div className="flex items-center gap-2">
-          <span className="hidden text-[13px] font-medium text-ink-3 md:block">Faclon Labs · IOsense</span>
           {preview && (
             <span data-testid="preview-badge" className="rounded border border-[#fee685] bg-[#fffbeb] px-2 py-0.5 text-[11px] font-medium text-[#973c00]">
               Preview · made-up data
