@@ -33,7 +33,8 @@ export function DashboardFilters({ filters, chambers, testTypes, categories, now
     filters.range.kind !== "preset" ||
     filters.range.preset !== "currentWeek" ||
     filters.chamberIds.length > 0 ||
-    hasTestFilters(filters);
+    hasTestFilters(filters) ||
+    filters.kpi != null;
 
   return (
     <div role="search" aria-label="Dashboard filters" className="flex flex-wrap items-center gap-2">

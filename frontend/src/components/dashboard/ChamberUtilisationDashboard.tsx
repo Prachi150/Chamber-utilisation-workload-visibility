@@ -15,7 +15,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { DashboardFilters } from "./DashboardFilters";
 import { DrillDownDrawer, type ChamberLink, type DrillSelection } from "./DrillDownDrawer";
 import { ChamberGantt } from "./ChamberGantt";
-import { KpiCards, kpiFigures } from "./KpiCards";
+import { KpiCards, kpiFigures, liveFocus, withFocus } from "./KpiCards";
 import { SignInRequired } from "./SignInRequired";
 
 /** Signs in from a `?token=` link, if there is one. Resolves to why it failed, if it did. */
@@ -60,7 +60,7 @@ export function ChamberUtilisationDashboard() {
     };
   }, []);
   const clock = useReferenceClock(source != null);
-  const { filters, update, setRange, reset } = useDashboardFilters(clock.now);
+  const { filters, update, setRange, setKpi, reset } = useDashboardFilters(clock.now);
   const [selection, setSelection] = useState<DrillSelection | null>(null);
   // Time scale chosen on the timeline; falls back to a fit for the range whenever the range changes.
   const [scaleChoice, setScaleChoice] = useState<{ rangeKey: string; scale: TimeScale } | null>(null);
@@ -75,15 +75,23 @@ export function ChamberUtilisationDashboard() {
   // What is drawn: the period the loaded data belongs to. A newly picked range replaces it once its data is in.
   const shown = workload.loadedPeriod ?? period;
 
-  const engine = useMemo(() => (workload.data && filters ? createEngine(workload.data, filters, ACTIVE_DEFINITION) : null), [workload.data, filters]);
+  // The KPIs count what the filters select; a picked KPI card then narrows what is shown below it.
+  const baseEngine = useMemo(() => (workload.data && filters ? createEngine(workload.data, filters, ACTIVE_DEFINITION) : null), [workload.data, filters]);
+  const baseModel = useMemo(() => (baseEngine && shown ? buildDashboardModel(baseEngine, shown) : null), [baseEngine, shown]);
+  const kpis = useMemo(() => (baseModel ? kpiFigures(baseModel.chamberRows, baseModel.kpis.total.utilisation) : null), [baseModel]);
+  const focus = filters && kpis ? liveFocus(filters.kpi, kpis) : null;
+  const shownFilters = useMemo(() => (filters && kpis ? withFocus(filters, focus, kpis) : filters), [filters, focus, kpis]);
+  const engine = useMemo(
+    () => (focus && workload.data && shownFilters ? createEngine(workload.data, shownFilters, ACTIVE_DEFINITION) : baseEngine),
+    [focus, workload.data, shownFilters, baseEngine],
+  );
   // Each chamber's own IOsense page, for the range on screen (when dashboard-config.json says where they are).
   const chamberUrl = useMemo<ChamberLink | undefined>(() => {
     const page = source?.chamberPageUrl;
     if (!page || !shown) return undefined;
     return (chamberId) => page(chamberId, { from: shown.start, to: shown.end });
   }, [source, shown]);
-  const model = useMemo(() => (engine && shown ? buildDashboardModel(engine, shown) : null), [engine, shown]);
-  const kpis = useMemo(() => (model ? kpiFigures(model.chamberRows, model.kpis.total.utilisation) : null), [model]);
+  const model = useMemo(() => (focus && engine && shown ? buildDashboardModel(engine, shown) : baseModel), [focus, engine, shown, baseModel]);
 
   const showTimeline = useCallback(() => document.getElementById("test-timeline")?.scrollIntoView({ behavior: "smooth", block: "start" }), []);
   const selectChamber = useCallback((chamberId: string) => setSelection({ kind: "chamber", chamberId }), []);
@@ -125,7 +133,7 @@ export function ChamberUtilisationDashboard() {
     setExporting(true);
     setExportError(null);
     try {
-      await exportWorkloadWorkbook({ rows: model.chamberRows, period: shown, filters, definition: ACTIVE_DEFINITION, now, machineTime });
+      await exportWorkloadWorkbook({ rows: model.chamberRows, period: shown, filters: shownFilters ?? filters, definition: ACTIVE_DEFINITION, now, machineTime });
     } catch (e) {
       setExportError(e instanceof Error ? e.message : "Export failed.");
     } finally {
@@ -180,7 +188,7 @@ export function ChamberUtilisationDashboard() {
 
             {kpis && (
               <div className="mt-5">
-                <KpiCards figures={kpis} filters={filters} onFilter={update} onShowTimeline={showTimeline} />
+                <KpiCards figures={kpis} focus={focus} onFocus={setKpi} onShowTimeline={showTimeline} />
               </div>
             )}
 

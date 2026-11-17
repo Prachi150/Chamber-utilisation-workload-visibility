@@ -13,7 +13,13 @@ import {
 } from "@/lib/utilisation/periods";
 import type { WorkloadFilters } from "@/lib/utilisation/aggregate";
 
+/** A KPI card picked to narrow the dashboard: tests in progress, idle chambers or inactive chambers. */
+export type KpiFocus = "active" | "idle" | "inactive";
+const KPI_FOCUS: KpiFocus[] = ["active", "idle", "inactive"];
+
 export interface DashboardFilterState extends WorkloadFilters {
+  /** The KPI card picked, if any; one at a time, applied on top of the filters above. */
+  kpi: KpiFocus | null;
   /** Derived from the range (column size for per-period breakdowns); not user-selectable. */
   granularity: Granularity;
   range: RangeSelection;
@@ -28,6 +34,7 @@ export const defaultFilters = (): DashboardFilterState => ({
   testTypes: [],
   productCategories: [],
   testStatuses: [],
+  kpi: null,
 });
 
 /** Local date-time without zone, e.g. 2026-10-01T14:00 – readable in a shared URL. */
@@ -58,6 +65,7 @@ function parse(search: string, now: number): DashboardFilterState {
     testTypes: listParam(p, "type") as TestType[],
     productCategories: listParam(p, "category") as ProductCategory[],
     testStatuses: listParam(p, "status").filter((s): s is TestStatus => STATUSES.includes(s as TestStatus)),
+    kpi: KPI_FOCUS.find((k) => k === p.get("kpi")) ?? null,
   };
 }
 
@@ -75,6 +83,7 @@ function serialise(f: DashboardFilterState): string {
   setList("type", f.testTypes);
   setList("category", f.productCategories);
   setList("status", f.testStatuses);
+  set("kpi", f.kpi);
   for (const legacy of ["date", "g", "view"]) p.delete(legacy); // keys from earlier versions
   const qs = p.toString();
   return qs ? `?${qs}` : window.location.pathname;
@@ -118,7 +127,9 @@ export function useDashboardFilters(now: number | null) {
     [now],
   );
 
+  const setKpi = useCallback((kpi: KpiFocus | null) => setFilters((prev) => (prev ? { ...prev, kpi } : prev)), []);
+
   const reset = useCallback(() => setFilters(defaultFilters()), []);
 
-  return { filters, update, setRange, reset };
+  return { filters, update, setRange, setKpi, reset };
 }

@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { ArrowDown, CircleCheckBig, CircleX, ListChecks, ListFilter, TrendingUp, X } from "lucide-react";
 import type { ChamberRow, WorkloadFilters } from "@/lib/utilisation/aggregate";
+import type { KpiFocus } from "@/hooks/useDashboardFilters";
 import { formatPct } from "@/lib/format";
 
 export interface KpiFigures {
@@ -31,26 +32,37 @@ export function kpiFigures(rows: ChamberRow[], utilisation: number | null): KpiF
 /** "04", as LG's dashboards show small counts. */
 const count = (n: number) => String(n).padStart(2, "0");
 
-const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((v) => b.includes(v));
+/** The card picked, if it still counts anything: an empty pick would otherwise read as "all chambers". */
+export function liveFocus(focus: KpiFocus | null, f: KpiFigures): KpiFocus | null {
+  const size = { active: f.activeTests, idle: f.idleChamberIds.length, inactive: f.inactiveChamberIds.length };
+  return focus && size[focus] > 0 ? focus : null;
+}
+
+/** The filters with the picked card applied on top. */
+export function withFocus<T extends WorkloadFilters>(filters: T, focus: KpiFocus | null, f: KpiFigures): T {
+  if (focus === "active") return { ...filters, testStatuses: ["running"] };
+  if (focus === "idle") return { ...filters, chamberIds: f.idleChamberIds };
+  if (focus === "inactive") return { ...filters, chamberIds: f.inactiveChamberIds };
+  return filters;
+}
 
 interface Props {
+  /** Counted with the filters only, so the figures stay put while a card is picked. */
   figures: KpiFigures;
-  filters: Pick<WorkloadFilters, "chamberIds" | "testStatuses">;
-  onFilter: (patch: Partial<WorkloadFilters>) => void;
+  /** The card picked (see liveFocus). */
+  focus: KpiFocus | null;
+  onFocus: (focus: KpiFocus | null) => void;
   /** Overall Utilization takes you to the timeline. */
   onShowTimeline: () => void;
 }
 
 /**
- * KPI tiles in the RTMS style: a tinted icon square, the label, the figure. Each one narrows the
- * dashboard to what it counts; clicking it again clears that filter. Whether a tile is "on" is read
- * from the filters, so it stays right after a reload or from a shared link.
+ * KPI tiles in the RTMS style: a tinted icon square, the label, the figure. Picking one narrows the
+ * dashboard to what it counts, one card at a time; picking it again shows everything again.
  */
-export function KpiCards({ figures, filters, onFilter, onShowTimeline }: Props) {
+export function KpiCards({ figures, focus, onFocus, onShowTimeline }: Props) {
   const { idleChamberIds: idle, inactiveChamberIds: inactive } = figures;
-  const activeOn = sameSet(filters.testStatuses, ["running"]);
-  const idleOn = filters.chamberIds.length > 0 && sameSet(filters.chamberIds, idle);
-  const inactiveOn = filters.chamberIds.length > 0 && sameSet(filters.chamberIds, inactive);
+  const pick = (k: KpiFocus) => () => onFocus(focus === k ? null : k);
 
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4" data-testid="kpis">
@@ -67,30 +79,30 @@ export function KpiCards({ figures, filters, onFilter, onShowTimeline }: Props) 
         tint="bg-[#eff6ff] text-[#1447e6]"
         label="Total Active Tests"
         value={count(figures.activeTests)}
-        on={activeOn}
-        hint={activeOn ? "Show tests of every status" : "Show only the tests in progress"}
-        onClick={() => onFilter({ testStatuses: activeOn ? [] : ["running"] })}
-        disabled={!activeOn && figures.activeTests === 0}
+        on={focus === "active"}
+        hint={focus === "active" ? "Show everything again" : "Show only the tests in progress"}
+        onClick={pick("active")}
+        disabled={figures.activeTests === 0}
       />
       <Kpi
         icon={<CircleCheckBig size={22} />}
         tint="bg-[#ecfdf5] text-[#007a55]"
         label="Total Idle Chambers"
         value={count(idle.length)}
-        on={idleOn}
-        hint={idleOn ? "Show every chamber" : "Show only the idle chambers"}
-        onClick={() => onFilter({ chamberIds: idleOn ? [] : idle })}
-        disabled={!idleOn && idle.length === 0}
+        on={focus === "idle"}
+        hint={focus === "idle" ? "Show everything again" : "Show only the idle chambers"}
+        onClick={pick("idle")}
+        disabled={idle.length === 0}
       />
       <Kpi
         icon={<CircleX size={22} />}
         tint="bg-[#f1f5f9] text-[#45556c]"
         label="Total Inactive Chambers"
         value={count(inactive.length)}
-        on={inactiveOn}
-        hint={inactiveOn ? "Show every chamber" : "Show only the inactive chambers"}
-        onClick={() => onFilter({ chamberIds: inactiveOn ? [] : inactive })}
-        disabled={!inactiveOn && inactive.length === 0}
+        on={focus === "inactive"}
+        hint={focus === "inactive" ? "Show everything again" : "Show only the inactive chambers"}
+        onClick={pick("inactive")}
+        disabled={inactive.length === 0}
       />
     </div>
   );
