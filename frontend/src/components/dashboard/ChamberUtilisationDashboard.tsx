@@ -85,6 +85,7 @@ export function ChamberUtilisationDashboard() {
   const model = useMemo(() => (engine && shown ? buildDashboardModel(engine, shown) : null), [engine, shown]);
   const kpis = useMemo(() => (model ? kpiFigures(model.chamberRows, model.kpis.total.utilisation) : null), [model]);
 
+  const showTimeline = useCallback(() => document.getElementById("test-timeline")?.scrollIntoView({ behavior: "smooth", block: "start" }), []);
   const selectChamber = useCallback((chamberId: string) => setSelection({ kind: "chamber", chamberId }), []);
   const selectTest = useCallback((testId: string) => setSelection({ kind: "test", testId }), []);
   const closeDrawer = useCallback(() => setSelection(null), []);
@@ -179,7 +180,7 @@ export function ChamberUtilisationDashboard() {
 
             {kpis && (
               <div className="mt-5">
-                <KpiCards figures={kpis} />
+                <KpiCards figures={kpis} filters={filters} onFilter={update} onShowTimeline={showTimeline} />
               </div>
             )}
 

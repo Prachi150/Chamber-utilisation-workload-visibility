@@ -287,6 +287,39 @@ test("shows LG's five statuses and the four KPIs for the range", async ({ page }
   await page.screenshot({ path: `${SHOTS}/32-kpis-statuses.png` });
 });
 
+test("each KPI narrows the dashboard to what it counts; a second click clears it", async ({ page }) => {
+  await replayIOsense(page);
+  await openSignedIn(page, `${NOW}&range=currentMonth`);
+  const rows = page.locator('[data-testid^="gantt-row-"]');
+  await expect(rows).toHaveCount(12);
+  const kpi = (name: string) => page.getByTestId("kpis").getByRole("button", { name: new RegExp(`^${name}`) });
+
+  // Inactive: just Chamber 08, the one chamber without tests this month.
+  await kpi("Total Inactive Chambers").click();
+  await expect(rows).toHaveCount(1);
+  await expect(page.getByTestId("gantt-row-LGPLC_N1")).toBeVisible();
+  await expect(kpi("Total Inactive Chambers")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: /^Chamber Chamber 08$/ })).toBeVisible();
+  expect(page.url()).toContain("chamber=LGPLC_N1");
+  await page.screenshot({ path: `${SHOTS}/33-kpi-filter.png` });
+  await kpi("Total Inactive Chambers").click();
+  await expect(rows).toHaveCount(12);
+  await expect(kpi("Total Inactive Chambers")).toHaveAttribute("aria-pressed", "false");
+
+  // Active tests: only In Progress bars.
+  await kpi("Total Active Tests").click();
+  await expect(page.getByRole("button", { name: /^Test status In Progress$/ })).toBeVisible();
+  const labels = await page.locator('[data-testid^="gantt-bar-"]').evaluateAll((els) => els.map((e) => e.getAttribute("aria-label") ?? ""));
+  expect(labels.length).toBeGreaterThan(0);
+  for (const label of labels) expect(label).toContain(", In Progress");
+  await kpi("Total Active Tests").click();
+  await expect(page.getByRole("button", { name: /^Test status All$/ })).toBeVisible();
+
+  // Overall Utilization takes you to the timeline.
+  await kpi("Overall Utilization").click();
+  await expect.poll(() => page.evaluate(() => Math.round(document.getElementById("test-timeline")!.getBoundingClientRect().top))).toBeLessThan(5);
+});
+
 test("a big range loads only the dates on screen", async ({ page }) => {
   const { calls } = await replayIOsense(page);
   await openSignedIn(page, `${NOW}&range=previous3Months`);
