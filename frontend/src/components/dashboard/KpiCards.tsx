@@ -2,49 +2,12 @@
 
 import type { ReactNode } from "react";
 import { ArrowDown, CircleCheckBig, CircleX, ListChecks, ListFilter, TrendingUp, X } from "lucide-react";
-import type { ChamberRow, WorkloadFilters } from "@/lib/utilisation/aggregate";
-import type { KpiFocus } from "@/hooks/useDashboardFilters";
+import { format } from "date-fns";
+import type { KpiFigures, KpiFocus } from "@/lib/utilisation/kpis";
 import { formatPct } from "@/lib/format";
-
-export interface KpiFigures {
-  /** Occupied ÷ available hours over the selected range, chambers in scope; null without data. */
-  utilisation: number | null;
-  /** Tests "In Progress" among the tests in the selected range. */
-  activeTests: number;
-  /** Chambers with tests in the range but none in progress. */
-  idleChamberIds: string[];
-  /** Chambers with no tests at all in the range. */
-  inactiveChamberIds: string[];
-}
-
-/** The four headline figures for the selected range and filters. */
-export function kpiFigures(rows: ChamberRow[], utilisation: number | null): KpiFigures {
-  const measured = rows.filter((r) => r.stats.hasData);
-  const inProgress = (r: ChamberRow) => r.stats.tests.filter((t) => t.status === "running").length;
-  return {
-    utilisation,
-    activeTests: measured.reduce((n, r) => n + inProgress(r), 0),
-    idleChamberIds: measured.filter((r) => r.stats.tests.length > 0 && inProgress(r) === 0).map((r) => r.chamber.id),
-    inactiveChamberIds: measured.filter((r) => r.stats.tests.length === 0).map((r) => r.chamber.id),
-  };
-}
 
 /** "04", as LG's dashboards show small counts. */
 const count = (n: number) => String(n).padStart(2, "0");
-
-/** The card picked, if it still counts anything: an empty pick would otherwise read as "all chambers". */
-export function liveFocus(focus: KpiFocus | null, f: KpiFigures): KpiFocus | null {
-  const size = { active: f.activeTests, idle: f.idleChamberIds.length, inactive: f.inactiveChamberIds.length };
-  return focus && size[focus] > 0 ? focus : null;
-}
-
-/** The filters with the picked card applied on top. */
-export function withFocus<T extends WorkloadFilters>(filters: T, focus: KpiFocus | null, f: KpiFigures): T {
-  if (focus === "active") return { ...filters, testStatuses: ["running"] };
-  if (focus === "idle") return { ...filters, chamberIds: f.idleChamberIds };
-  if (focus === "inactive") return { ...filters, chamberIds: f.inactiveChamberIds };
-  return filters;
-}
 
 interface Props {
   /** Counted with the filters only, so the figures stay put while a card is picked. */
@@ -61,7 +24,9 @@ interface Props {
  * dashboard to what it counts, one card at a time; picking it again shows everything again.
  */
 export function KpiCards({ figures, focus, onFocus, onShowTimeline }: Props) {
-  const { idleChamberIds: idle, inactiveChamberIds: inactive } = figures;
+  const { activeTestIds: active, idleChamberIds: idle, inactiveChamberIds: inactive } = figures;
+  // Active and Idle are a snapshot: now, or the nearest moment of a range in the past or future.
+  const when = figures.live ? "now" : `on ${format(figures.at, "d MMM")}`;
   const pick = (k: KpiFocus) => () => onFocus(focus === k ? null : k);
 
   return (
@@ -78,19 +43,21 @@ export function KpiCards({ figures, focus, onFocus, onShowTimeline }: Props) {
         icon={<ListChecks size={22} />}
         tint="bg-[#eff6ff] text-[#1447e6]"
         label="Total Active Tests"
-        value={count(figures.activeTests)}
+        value={count(active.length)}
+        note={figures.live ? undefined : when}
         on={focus === "active"}
-        hint={focus === "active" ? "Show everything again" : "Show only the tests in progress"}
+        hint={focus === "active" ? "Show everything again" : `Show only the tests running ${when}`}
         onClick={pick("active")}
-        disabled={figures.activeTests === 0}
+        disabled={active.length === 0}
       />
       <Kpi
         icon={<CircleCheckBig size={22} />}
         tint="bg-[#ecfdf5] text-[#007a55]"
         label="Total Idle Chambers"
         value={count(idle.length)}
+        note={figures.live ? undefined : when}
         on={focus === "idle"}
-        hint={focus === "idle" ? "Show everything again" : "Show only the idle chambers"}
+        hint={focus === "idle" ? "Show everything again" : `Show only the chambers with nothing running ${when}`}
         onClick={pick("idle")}
         disabled={idle.length === 0}
       />
@@ -100,7 +67,7 @@ export function KpiCards({ figures, focus, onFocus, onShowTimeline }: Props) {
         label="Total Inactive Chambers"
         value={count(inactive.length)}
         on={focus === "inactive"}
-        hint={focus === "inactive" ? "Show everything again" : "Show only the inactive chambers"}
+        hint={focus === "inactive" ? "Show everything again" : "Show only the chambers with nothing booked in the range"}
         onClick={pick("inactive")}
         disabled={inactive.length === 0}
       />
@@ -113,6 +80,8 @@ interface KpiProps {
   tint: string;
   label: string;
   value: string;
+  /** When the figure applies, if not the obvious (e.g. "on 30 Sep" for a past range). */
+  note?: string;
   /** What a click does, shown on hover. */
   hint: string;
   onClick: () => void;
@@ -121,7 +90,7 @@ interface KpiProps {
   disabled?: boolean;
 }
 
-function Kpi({ icon, tint, label, value, hint, onClick, on, disabled }: KpiProps) {
+function Kpi({ icon, tint, label, value, note, hint, onClick, on, disabled }: KpiProps) {
   return (
     <button
       type="button"
@@ -137,7 +106,10 @@ function Kpi({ icon, tint, label, value, hint, onClick, on, disabled }: KpiProps
         {icon}
       </span>
       <div className="min-w-0">
-        <div className="truncate text-[13px] font-medium text-ink-3">{label}</div>
+        <div className="truncate text-[13px] font-medium text-ink-3">
+          {label}
+          {note && <span className="font-normal text-[#90a1b9]"> · {note}</span>}
+        </div>
         <div className="tabular text-2xl font-bold leading-tight text-ink">{value}</div>
       </div>
       {!disabled && (

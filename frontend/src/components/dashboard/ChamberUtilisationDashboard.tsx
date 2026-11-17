@@ -15,7 +15,8 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { DashboardFilters } from "./DashboardFilters";
 import { DrillDownDrawer, type ChamberLink, type DrillSelection } from "./DrillDownDrawer";
 import { ChamberGantt } from "./ChamberGantt";
-import { KpiCards, kpiFigures, liveFocus, withFocus } from "./KpiCards";
+import { KpiCards } from "./KpiCards";
+import { kpiFigures, liveFocus, withFocus } from "@/lib/utilisation/kpis";
 import { SignInRequired } from "./SignInRequired";
 
 /** Signs in from a `?token=` link, if there is one. Resolves to why it failed, if it did. */
@@ -78,9 +79,12 @@ export function ChamberUtilisationDashboard() {
   // The KPIs count what the filters select; a picked KPI card then narrows what is shown below it.
   const baseEngine = useMemo(() => (workload.data && filters ? createEngine(workload.data, filters, ACTIVE_DEFINITION) : null), [workload.data, filters]);
   const baseModel = useMemo(() => (baseEngine && shown ? buildDashboardModel(baseEngine, shown) : null), [baseEngine, shown]);
-  const kpis = useMemo(() => (baseModel ? kpiFigures(baseModel.chamberRows, baseModel.kpis.total.utilisation) : null), [baseModel]);
+  const kpis = useMemo(
+    () => (baseModel && shown && clock.now != null ? kpiFigures(baseModel.chamberRows, baseModel.kpis.total.utilisation, shown, clock.now) : null),
+    [baseModel, shown, clock.now],
+  );
   const focus = filters && kpis ? liveFocus(filters.kpi, kpis) : null;
-  const shownFilters = useMemo(() => (filters && kpis ? withFocus(filters, focus, kpis) : filters), [filters, focus, kpis]);
+  const shownFilters = useMemo(() => (filters && kpis ? withFocus(filters, focus, kpis, workload.data?.tests ?? []) : filters), [filters, focus, kpis, workload.data]);
   const engine = useMemo(
     () => (focus && workload.data && shownFilters ? createEngine(workload.data, shownFilters, ACTIVE_DEFINITION) : baseEngine),
     [focus, workload.data, shownFilters, baseEngine],

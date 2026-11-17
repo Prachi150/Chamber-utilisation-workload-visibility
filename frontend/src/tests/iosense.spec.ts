@@ -296,12 +296,13 @@ test("one KPI card at a time narrows the dashboard; the figures stay put", async
   const kpi = (name: string) => kpis.getByRole("button", { name: new RegExp(`^${name}`) });
   const figures = await kpis.innerText();
 
-  // Active tests: only In Progress bars. The filter pills are left as they were.
+  // Active tests: only the tests running now (In Progress or Downtime). The filter pills are left as they were.
   await kpi("Total Active Tests").click();
   await expect(kpi("Total Active Tests")).toHaveAttribute("aria-pressed", "true");
   const labels = await page.locator('[data-testid^="gantt-bar-"]').evaluateAll((els) => els.map((e) => e.getAttribute("aria-label") ?? ""));
   expect(labels.length).toBeGreaterThan(0);
-  for (const label of labels) expect(label).toContain(", In Progress");
+  for (const label of labels) expect(label).toMatch(/, (In Progress|Downtime)\b/);
+  expect(labels.some((l) => l.includes(", Downtime"))).toBe(true);
   await expect(page.getByRole("button", { name: /^Test status All$/ })).toBeVisible();
   expect(await kpis.innerText()).toBe(figures);
 
@@ -327,6 +328,14 @@ test("one KPI card at a time narrows the dashboard; the figures stay put", async
   // Overall Utilization takes you to the timeline.
   await kpi("Overall Utilization").click();
   await expect.poll(() => page.evaluate(() => Math.round(document.getElementById("test-timeline")!.getBoundingClientRect().top))).toBeLessThan(5);
+
+  // A past range: Active and Idle describe its last day, and say so.
+  await openSignedIn(page, `${NOW}&range=previousMonth`);
+  await expect(kpi("Total Active Tests")).toContainText("Total Active Tests · on 30 Sep");
+  await expect(kpi("Total Active Tests")).not.toContainText(/\b00\b/);
+  await expect(kpi("Total Idle Chambers")).toContainText("· on 30 Sep");
+  await expect(kpi("Total Inactive Chambers")).not.toContainText("· on");
+  await page.screenshot({ path: `${SHOTS}/34-kpi-past-range.png` });
 });
 
 test("a big range loads only the dates on screen", async ({ page }) => {

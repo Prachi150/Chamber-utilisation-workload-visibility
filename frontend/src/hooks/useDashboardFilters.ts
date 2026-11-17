@@ -12,9 +12,8 @@ import {
   type RangeSelection,
 } from "@/lib/utilisation/periods";
 import type { WorkloadFilters } from "@/lib/utilisation/aggregate";
+import type { KpiFocus } from "@/lib/utilisation/kpis";
 
-/** A KPI card picked to narrow the dashboard: tests in progress, idle chambers or inactive chambers. */
-export type KpiFocus = "active" | "idle" | "inactive";
 const KPI_FOCUS: KpiFocus[] = ["active", "idle", "inactive"];
 
 export interface DashboardFilterState extends WorkloadFilters {

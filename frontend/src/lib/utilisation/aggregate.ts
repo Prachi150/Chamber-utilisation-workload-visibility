@@ -23,6 +23,8 @@ export interface WorkloadFilters {
   testTypes: TestType[];
   productCategories: ProductCategory[];
   testStatuses: TestStatus[];
+  /** Only these tests (a KPI card's pick); absent means no such limit. */
+  testIds?: string[];
 }
 
 export const hasTestFilters = (f: WorkloadFilters) =>
@@ -31,7 +33,10 @@ export const hasTestFilters = (f: WorkloadFilters) =>
 const anyOf = <T,>(allowed: T[], v: T) => allowed.length === 0 || allowed.includes(v);
 
 const testMatches = (t: TestRun, f: WorkloadFilters) =>
-  anyOf(f.testTypes, t.testType) && anyOf(f.productCategories, t.productCategory) && anyOf(f.testStatuses, t.status);
+  anyOf(f.testTypes, t.testType) &&
+  anyOf(f.productCategories, t.productCategory) &&
+  anyOf(f.testStatuses, t.status) &&
+  (!f.testIds || f.testIds.includes(t.id));
 
 /* ------------------------------------------------------------------ */
 /* Window statistics                                                   */
