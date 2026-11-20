@@ -497,11 +497,12 @@ test("a ?token= link signs in first, never showing the sign-in message, and leav
   });
   const replay = await replayIOsense(page);
   replay.slowSignIn(800);
-  await page.goto(`/?${NOW}&range=currentMonth&token=${GOOD_SSO}`);
+  // A range other than the default (Current Month), so the address has something besides the token to keep.
+  await page.goto(`/?${NOW}&range=previousMonth&token=${GOOD_SSO}`);
   await expect(rows(page)).toHaveCount(12);
   expect(await page.evaluate(() => (window as unknown as { sawSignIn?: boolean }).sawSignIn)).toBeUndefined();
   expect(page.url()).not.toContain("token=");
-  expect(page.url()).toContain("range=currentMonth");
+  expect(page.url()).toContain("range=previousMonth");
   expect(await page.evaluate(() => sessionStorage.getItem("chamberUtil.iosense.accessToken"))).toBe(SESSION);
 
   // The token works once, so a reload must not ask for it again.

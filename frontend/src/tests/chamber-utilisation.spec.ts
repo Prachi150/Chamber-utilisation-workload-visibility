@@ -43,8 +43,8 @@ test("opens on the timeline: every chamber as a row, tests as bars, no console e
   await expect(page.getByRole("banner")).not.toContainText(/IOsense live|Data as of/);
   await expect(page.locator('[data-testid^="gantt-row-"]')).toHaveCount(12);
   expect(await bars(page).count()).toBeGreaterThan(10);
-  // Chamber label shows utilisation and occupied / capacity hours.
-  await expect(page.getByTestId("gantt-row-LGPLC_J1")).toContainText(/\d+% *\d+ \/ 168 h/);
+  // Chamber label shows utilisation and occupied / capacity hours: Current Month by default, October's 744 hours.
+  await expect(page.getByTestId("gantt-row-LGPLC_J1")).toContainText(/\d+% *\d+ \/ 744 h/);
   // The overall dashboard is gone: no tabs, no granularity control, no overview sections.
   await expect(page.getByRole("tab")).toHaveCount(0);
   await expect(page.getByRole("radiogroup", { name: "Granularity" })).toHaveCount(0);
@@ -86,8 +86,8 @@ test("clicking a chamber name opens its workload for the range", async ({ page }
   await page.getByTestId("gantt-row-LGPLC_A1").click();
   const drawer = page.getByRole("dialog");
   await expect(drawer).toContainText("Chamber 12");
-  // Downtime as IOsense reports it for this week (the stand-in runs at Chamber 12's October rate).
-  await expect(drawer).toContainText(formatDaysHours((RUN_DOWN_OCTOBER.LGPLC_A1.downTime * 7) / 31 / 3600));
+  // Downtime as IOsense reports it for this month, the default period.
+  await expect(drawer).toContainText(formatDaysHours(RUN_DOWN_OCTOBER.LGPLC_A1.downTime / 3600));
   await expect(drawer.getByRole("link", { name: "Open Chamber 12", exact: true })).toHaveAttribute("href", "http://10.102.120.46/devices/lg_env_chmbr_tst?devID=LGPLC_A1");
 });
 
@@ -146,7 +146,8 @@ test("date range picker: presets apply in one click, custom range in two clicks 
   await open(page);
   const trigger = page.getByTestId("period-label");
   const picker = page.getByRole("dialog", { name: "Select date range" });
-  await expect(trigger).toHaveText("Duration:Current Week28 Sep – 04 Oct 2026");
+  // The dashboard opens on Current Month.
+  await expect(trigger).toHaveText("Duration:Current Month01 Oct – 31 Oct 2026");
 
   // Preset: one click applies and closes.
   await trigger.click();
@@ -318,7 +319,7 @@ function readZipEntry(buf: Buffer, name: string): string | null {
 test("exports the filtered test plans to Excel", async ({ page }) => {
   await open(page, "type=Reliability");
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Export Excel" }).click()]);
-  expect(download.suggestedFilename()).toBe("chamber-test-plans_20260928-20261004.xlsx");
+  expect(download.suggestedFilename()).toBe("chamber-test-plans_20261001-20261031.xlsx");
   const xlsx = readFileSync((await download.path())!);
   expect(xlsx.subarray(0, 2).toString()).toBe("PK"); // xlsx is a zip container
   const workbook = readZipEntry(xlsx, "xl/workbook.xml") ?? "";

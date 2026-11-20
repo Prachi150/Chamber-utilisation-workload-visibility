@@ -27,8 +27,8 @@ export interface DashboardFilterState extends WorkloadFilters {
 const STATUSES: TestStatus[] = ["planned", "running", "downtime", "cancelled", "completed"];
 
 export const defaultFilters = (): DashboardFilterState => ({
-  granularity: "week",
-  range: { kind: "preset", preset: "currentWeek" },
+  granularity: "month",
+  range: { kind: "preset", preset: "currentMonth" },
   chamberIds: [],
   testTypes: [],
   productCategories: [],
@@ -71,7 +71,7 @@ function parse(search: string, now: number): DashboardFilterState {
 function serialise(f: DashboardFilterState): string {
   const p = new URLSearchParams(window.location.search);
   const set = (k: string, v: string | null) => (v == null ? p.delete(k) : p.set(k, v));
-  set("range", f.range.kind === "preset" && f.range.preset !== "currentWeek" ? f.range.preset : null);
+  set("range", f.range.kind === "preset" && f.range.preset !== "currentMonth" ? f.range.preset : null);
   set("from", f.range.kind === "custom" ? toParam(f.range.start) : null);
   set("to", f.range.kind === "custom" ? toParam(f.range.end) : null);
   set("chamber", f.chamberIds.length ? f.chamberIds.join(",") : null);

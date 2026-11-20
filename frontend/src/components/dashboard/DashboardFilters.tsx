@@ -31,7 +31,7 @@ interface Props {
 export function DashboardFilters({ filters, chambers, testTypes, categories, now, onChange, onRangeChange, onReset }: Props) {
   const dirty =
     filters.range.kind !== "preset" ||
-    filters.range.preset !== "currentWeek" ||
+    filters.range.preset !== "currentMonth" ||
     filters.chamberIds.length > 0 ||
     hasTestFilters(filters) ||
     filters.kpi != null;
