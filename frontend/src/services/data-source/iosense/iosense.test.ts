@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createEngine, chamberNow, chamberStats, type WorkloadFilters } from "@/lib/utilisation/aggregate";
-import { toReadings, toTestRun, type RawTestLog } from "./adapter";
+import { toPendingItems, toReadings, toTestRun, type RawTestLog, type RawTestPlan } from "./adapter";
 import { formatDaysHours } from "@/lib/format";
 import { iosenseLiveSource } from "./iosenseDataSource";
 import { setToken } from "./auth";
-import { CHAMBERS, fillChamberPageUrl } from "./config";
+import { CHAMBERS, fillChamberPageUrl, PLAN_CATEGORIES, planCategoryId } from "./config";
 import { AuthRequiredError } from "../errors";
-import { CALL_TIMEOUT_MS, RUN_DOWN_TIMEOUT_MS } from "./source";
+import { CALL_TIMEOUT_MS, fetchTestPlans, RUN_DOWN_TIMEOUT_MS } from "./source";
 import { IDLE_CHAMBER, latestReadings, READINGS_AT, runDownTime, testLogsPage } from "@/tests/fixtures/testLogs";
+import { PLANS_NOW, testPlansPage } from "@/tests/fixtures/testPlans";
 
 const NOW = Date.parse("2026-10-31T06:45:00Z");
 const row = (over: Partial<RawTestLog>): RawTestLog => ({
@@ -342,5 +343,128 @@ describe("chamber page links", () => {
 
   it("accepts only web addresses", () => {
     expect(fillChamberPageUrl("javascript:alert({devID})", "LGPLC_J1", { from: 0, to: 1 })).toBeNull();
+  });
+});
+
+describe("IOsense test plans (LGEC/testplans) → suggestions", () => {
+  /** Answers GET testplans from `plans` (a category's plans, newest first); records each call. */
+  function stubPlans(plansOf: (categoryId: string) => RawTestPlan[], opts: { fail?: string; expired?: boolean } = {}) {
+    const calls: { url: URL; method?: string; body: unknown; headers: Record<string, string> }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init: RequestInit) => {
+        const u = new URL(url);
+        calls.push({ url: u, method: init.method, body: init.body, headers: init.headers as Record<string, string> });
+        const reply = (json: unknown, status = 200) => new Response(JSON.stringify(json), { status, headers: { "Content-Type": "application/json" } });
+        if (opts.expired) return reply({ success: false, errors: ["Invalid Authorization Bearer! please login again"] });
+        const id = u.searchParams.get("categoryId")!;
+        if (id === opts.fail) return reply({ success: false, errors: ["Internal server error"] }, 500);
+        const all = plansOf(id);
+        const skip = Number(u.searchParams.get("skip"));
+        return reply({ success: true, totalCount: all.length, data: all.slice(skip, skip + Number(u.searchParams.get("limit"))) });
+      }),
+    );
+    return calls;
+  }
+  const fixturePlans = (id: string) => testPlansPage(id, 0, 1000).data as RawTestPlan[];
+  // Current Week in the made-up data: Mon 26 Oct – Sun 1 Nov 2026 IST.
+  const week = { from: Date.parse("2026-10-25T18:30:00.000Z"), to: Date.parse("2026-11-01T18:30:00.000Z") };
+
+  it("reads each category with a GET, newest first, only as far back as the window", async () => {
+    const WM = planCategoryId("WashingMachine");
+    // 60 plans, one a day back from 30 Oct; the window holds the newest 30.
+    const daily = Array.from({ length: 60 }, (_, k) => ({ planId: `P${k}`, categoryId: WM, createdAt: new Date(Date.parse("2026-10-30T06:00:00Z") - k * 86_400_000).toISOString(), testItems: [] }));
+    const calls = stubPlans((id) => (id === WM ? daily : []));
+    const from = Date.parse("2026-10-01T00:00:00Z");
+    const plans = await fetchTestPlans(WM, from, Date.parse("2026-11-01T00:00:00Z"));
+    expect(plans.map((p) => p.planId)).toEqual(daily.slice(0, 30).map((p) => p.planId));
+    // Pages at 0 and 25; the second reaches back before 1 Oct, so the third is never asked for.
+    expect(calls.map((c) => c.url.searchParams.get("skip"))).toEqual(["0", "25"]);
+    const first = calls[0];
+    expect(first.method).toBe("GET");
+    expect(first.body).toBeUndefined();
+    expect(first.url.pathname).toBe("/api/account/LGEC/testplans");
+    expect(first.url.searchParams.get("limit")).toBe("25");
+    expect(first.url.searchParams.get("categoryId")).toBe(WM);
+    expect(first.headers.Authorization).toBe("Bearer eyJ.fake.session");
+    expect(first.headers.organisation).toBe("http://10.102.120.46");
+  });
+
+  it("keeps Not Started items of approved plans created in the window, with dashboard chambers in LG's order", async () => {
+    stubPlans(fixturePlans);
+    const s = await iosenseLiveSource.getSuggestions!(week, { asOf: PLANS_NOW });
+    // Plans 900 (30 Oct, approved, 2 items) and 899 (26 Oct, under approval: no suggestions).
+    expect(s.items.map((i) => i.id)).toEqual(["LG_LG_REL_ACAIRCONDITIONER_900_1", "LG_LG_REL_ACAIRCONDITIONER_900_2"]);
+    expect(s.note).toBeUndefined();
+    const hotCold = s.items.find((i) => i.name === "Hot & Cold cycle test")!;
+    expect(hotCold.plan).toMatchObject({ id: "LG_REL_ACAIRCONDITIONER_900", partName: "Drain hose" });
+    expect(hotCold.suggestions.map((c) => c.fit)).toEqual([...hotCold.suggestions.map((c) => c.fit)].sort((a, b) => ["clubbing", "idle", "busy"].indexOf(a) - ["clubbing", "idle", "busy"].indexOf(b)));
+    expect(hotCold.suggestions.some((c) => c.chamberId === "Non_Chamber_Tests")).toBe(false);
+    expect(hotCold.suggestions).toHaveLength(CHAMBERS.length);
+    const club = hotCold.suggestions[0];
+    expect(club.fit).toBe("clubbing");
+    expect(club.runningTest?.name).toBe("Hot & Cold cycle test");
+    expect(club.runningTest?.endsAt).toBeGreaterThan(PLANS_NOW);
+    const busy = hotCold.suggestions.find((c) => c.fit === "busy")!;
+    expect(busy.from).toBeGreaterThan(PLANS_NOW);
+  });
+
+  it("skips items already under way, and says which category could not be loaded", async () => {
+    stubPlans(fixturePlans, { fail: planCategoryId("REF - Refrigerator") });
+    const s = await iosenseLiveSource.getSuggestions!({ from: Date.parse("2026-09-01T00:00:00Z"), to: week.to }, { asOf: PLANS_NOW });
+    expect(s.items.every((i) => i.productCategory !== "REF - Refrigerator")).toBe(true);
+    expect(s.items.some((i) => i.id === "LG_LG_REL_MWOMICROWAVE_895_1")).toBe(false); // In Progress
+    expect(s.items.some((i) => i.id === "LG_LG_REL_MWOMICROWAVE_895_2")).toBe(true);
+    expect(s.note).toMatch(/^Test plans could not be loaded for REF - Refrigerator \(/);
+  });
+
+  it("asks each of LG's seven product categories, never its test categories", async () => {
+    const calls = stubPlans(fixturePlans);
+    await iosenseLiveSource.getSuggestions!(week, { asOf: PLANS_NOW });
+    const asked = calls.map((c) => c.url.searchParams.get("categoryId")).sort();
+    expect(asked).toEqual(PLAN_CATEGORIES.map((c) => c.id).sort());
+    expect(asked).toHaveLength(7);
+    expect(asked).not.toContain("91e1b9da-774d-4bfa-b30f-3eb228d4cb9e"); // "Testing Category"
+  });
+
+  it("asks for sign-in again when the session has expired", async () => {
+    stubPlans(fixturePlans, { expired: true });
+    await expect(iosenseLiveSource.getSuggestions!(week, { asOf: PLANS_NOW })).rejects.toBeInstanceOf(AuthRequiredError);
+  });
+
+  it("reads LG's suggestion fields: clubbing's running test, busy's availableAt; plans awaiting approval get none", () => {
+    const plan: RawTestPlan = {
+      planId: "LG_REL_X_1",
+      category: "WashingMachine",
+      testPlanName: "FPA Test Plan- Hose",
+      status: "Test Plan Approved",
+      createdAt: "2026-11-19T09:31:36.514Z",
+      testItems: [
+        {
+          itemId: "LG_LG_REL_X_1_1",
+          itemName: "Salt spray test",
+          itemType: "Reliability",
+          sampleQuantity: 3,
+          status: "Not Started",
+          suggestedChambers: [
+            { devID: "LGPLC_G1", category: "clubbing", reason: "Identical test running – 77h 27m remaining", startTime: "2026-11-20T08:09:35.708Z", runningTest: { testName: "Salt Spray Test ", endDateTime: "2026-11-23T13:37:00.000Z" } },
+            { devID: "LGPLC_A1", category: "idle", reason: "Chamber is idle", startTime: "2026-11-20T08:09:35.708Z" },
+            { devID: "Non_Chamber_Tests", category: "idle", reason: "Chamber is idle" },
+            { devID: "LGPLC_K1", category: "busy", reason: "Running different test or clubbing time insufficient", availableAt: "2026-12-03T05:31:00.000Z", startTime: "2026-12-03T05:31:00.000Z" },
+            { devID: "LGPLC_J1", category: "maybe", reason: "?" },
+          ],
+        },
+        { itemId: "LG_LG_REL_X_1_2", itemName: "Aging Test", status: "In Progress" },
+      ],
+    };
+    const [item, ...rest] = toPendingItems([plan], new Set(CHAMBERS.map((c) => c.devID)), Date.parse("2026-11-20T08:09:00Z"));
+    expect(rest).toEqual([]);
+    expect(item.suggestions).toEqual([
+      { chamberId: "LGPLC_G1", fit: "clubbing", reason: "Identical test running – 77h 27m remaining", from: Date.parse("2026-11-20T08:09:35.708Z"), runningTest: { name: "Salt Spray Test", endsAt: Date.parse("2026-11-23T13:37:00.000Z") } },
+      { chamberId: "LGPLC_A1", fit: "idle", reason: "Chamber is idle", from: Date.parse("2026-11-20T08:09:35.708Z") },
+      { chamberId: "LGPLC_K1", fit: "busy", reason: "Running different test or clubbing time insufficient", from: Date.parse("2026-12-03T05:31:00.000Z") },
+    ]);
+    // LG lists suggestions for a plan still under approval, but it cannot be tested yet.
+    expect(toPendingItems([{ ...plan, status: "Test Plan Under Approval :  RAC PL" }], new Set(CHAMBERS.map((c) => c.devID)), 0)).toEqual([]);
   });
 });

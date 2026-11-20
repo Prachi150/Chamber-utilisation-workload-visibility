@@ -1,6 +1,7 @@
 import { IOSENSE } from "./config";
 import { setToken } from "./auth";
 import { latestReadings, runDownTime, testLogsPage } from "@/tests/fixtures/testLogs";
+import { testPlansPage } from "@/tests/fixtures/testPlans";
 
 /**
  * Preview mode: the dashboard with made-up data, for working on it outside LG's network,
@@ -35,6 +36,24 @@ export function startPreview() {
       return reply({ success: true, data: { ...page, data } });
     }
     if (path.endsWith("/LGEC/runTimeDownTime")) return reply({ success: true, data: runDownTime(body) });
+    if (path.startsWith("/api/account/LGEC/testplans?")) {
+      const q = new URLSearchParams(path.split("?")[1]);
+      const page = testPlansPage(q.get("categoryId") ?? "", Number(q.get("skip")), Number(q.get("limit")));
+      const data = page.data.map((p) => ({
+        ...p,
+        createdAt: forward(p.createdAt),
+        testItems: p.testItems?.map((i) => ({
+          ...i,
+          suggestedChambers: i.suggestedChambers?.map((c) => ({
+            ...c,
+            startTime: forward(c.startTime),
+            availableAt: forward(c.availableAt),
+            runningTest: c.runningTest && { ...c.runningTest, endDateTime: forward(c.runningTest.endDateTime) },
+          })),
+        })),
+      }));
+      return reply({ ...page, data });
+    }
     if (path.endsWith("/deviceData/lastDP")) {
       const r = latestReadings(body);
       const data = Object.fromEntries(Object.entries(r.data).map(([k, v]) => [k, Array.isArray(v) ? v : { ...v, time: forward(v.time) }]));

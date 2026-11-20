@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CalendarRange, Droplets, ExternalLink, Loader2, Thermometer } from "lucide-react";
+import { CalendarRange, Droplets, ExternalLink, Lightbulb, Loader2, Thermometer } from "lucide-react";
 import type { ChamberReadings, DowntimeEvent, LiveReadings, MachineTime, MachineTimeFigures, TestRun } from "@/types/domain";
 import type { ChamberRow } from "@/lib/utilisation/aggregate";
 import { displaySpan, HOUR_MS } from "@/lib/utilisation/intervals";
@@ -13,6 +13,7 @@ import { SegmentedControl } from "@/components/ui/Controls";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { TooltipBody, useFloatingTooltip } from "@/components/ui/Tooltip";
 import { StatusChip } from "./visuals";
+import { suggestionCount, type ChamberSuggestions } from "@/lib/suggestions";
 
 interface Props {
   rows: ChamberRow[];
@@ -31,6 +32,10 @@ interface Props {
   /** A chamber's own IOsense page (opened in a new tab from the ↗ by its name). */
   chamberUrl?: (chamberId: string) => string | null;
   busy?: boolean;
+  /** Pending test items LG suggests per chamber; absent until loaded. */
+  suggestions?: Record<string, ChamberSuggestions>;
+  /** Opens the suggestions panel on a chamber (the bulb by its name). */
+  onSuggest?: (chamberId: string) => void;
 }
 
 const LABEL_W = 236;
@@ -64,7 +69,7 @@ const SCALE_OPTIONS: { value: TimeScale; label: string }[] = [
   { value: "month", label: "Monthly" },
 ];
 
-export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectTest, onSelectChamber, itemsForWindow, machineTime, readings, chamberUrl, busy }: Props) {
+export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectTest, onSelectChamber, itemsForWindow, machineTime, readings, chamberUrl, busy, suggestions, onSuggest }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const head = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLDivElement>(null);
@@ -263,7 +268,10 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
                             </a>
                           )}
                         </span>
-                        {stats.hasData && <span className="tabular text-[12px] font-semibold text-ink-2">{formatPct(stats.utilisation, 0)}</span>}
+                        <span className="flex shrink-0 items-center gap-2">
+                          {onSuggest && <SuggestBulb id={chamber.id} name={chamber.name} c={suggestions?.[chamber.id]} loaded={suggestions != null} onClick={() => onSuggest(chamber.id)} />}
+                          {stats.hasData && <span className="tabular text-[12px] font-semibold text-ink-2">{formatPct(stats.utilisation, 0)}</span>}
+                        </span>
                       </span>
                       {stats.hasData ? (
                         <span className="flex items-center gap-2">
@@ -426,6 +434,30 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
       )}
       {tip.node}
     </Card>
+  );
+}
+
+/** The bulb by a chamber's name: how many pending items could go in now; it glows when one can club with a running test. */
+function SuggestBulb({ id, name, c, loaded, onClick }: { id: string; name: string; c: ChamberSuggestions | undefined; loaded: boolean; onClick: () => void }) {
+  const n = suggestionCount(c);
+  const join = (c?.join.length ?? 0) > 0;
+  const label = !loaded ? `Suggested tests for ${name} (loading)` : n ? `${n} suggested test${n === 1 ? "" : "s"} for ${name}` : `No suggested tests for ${name}`;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      data-testid={`suggest-${id}`}
+      className={`pointer-events-auto relative inline-flex h-5 items-center gap-0.5 rounded-full px-1.5 text-[11px] font-bold outline-none transition focus-visible:ring-2 focus-visible:ring-brand-500/40 ${
+        n
+          ? `bg-[#fffbeb] text-[#b45309] ring-1 ring-[#fde68a] hover:bg-[#fef3c6] ${join ? "shadow-[0_0_0_3px_rgb(253_230_138/0.45)]" : ""}`
+          : "text-[#90a1b9] hover:bg-brand-100 hover:text-ink-2"
+      }`}
+    >
+      <Lightbulb size={13} strokeWidth={2.2} aria-hidden className={n ? "fill-[#fde68a]" : ""} />
+      {n > 0 && <span className="tabular">{n}</span>}
+    </button>
   );
 }
 

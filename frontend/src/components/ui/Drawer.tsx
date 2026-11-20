@@ -11,10 +11,14 @@ interface DrawerProps {
   subtitle?: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
+  /** Accessible name when the title is not plain text. */
+  label?: string;
+  /** Panel width; 520px by default. */
+  width?: string;
 }
 
 /** Right-hand drill-down panel. Esc / backdrop closes; focus returns to the trigger. */
-export function Drawer({ open, onClose, title, subtitle, children, footer }: DrawerProps) {
+export function Drawer({ open, onClose, title, subtitle, children, footer, label, width = "max-w-[520px]" }: DrawerProps) {
   const panel = useRef<HTMLDivElement>(null);
   const returnFocus = useRef<Element | null>(null);
 
@@ -38,9 +42,9 @@ export function Drawer({ open, onClose, title, subtitle, children, footer }: Dra
         ref={panel}
         role="dialog"
         aria-modal="true"
-        aria-label={typeof title === "string" ? title : "Details"}
+        aria-label={label ?? (typeof title === "string" ? title : "Details")}
         tabIndex={-1}
-        className="relative flex h-full w-full max-w-[520px] flex-col bg-surface shadow-drawer outline-none"
+        className={`relative flex h-full w-full ${width} flex-col bg-surface shadow-drawer outline-none`}
       >
         <header className="flex items-start justify-between gap-4 border-b border-line bg-surface-2 px-5 py-3.5">
           <div className="min-w-0">

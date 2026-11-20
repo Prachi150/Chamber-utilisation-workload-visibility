@@ -66,7 +66,34 @@ export const ENDPOINTS = {
    * reading (value as text; [] when the sensor has none). A read, despite the PUT.
    */
   lastDP: "/api/account/deviceData/lastDP",
+  /**
+   * GET → {totalCount, data[]}: one category's reliability test plans, newest first, each with its
+   * test items and, per item, the chambers LG suggests for it right now (worked out on request).
+   */
+  testPlans: (categoryId: string, skip: number, limit: number) =>
+    `/api/account/LGEC/testplans?skip=${skip}&limit=${limit}&categoryId=${encodeURIComponent(categoryId)}`,
 } as const;
+
+/** Plans per testplans page, as the LG web app asks. A page of 25 is about 160 KB. */
+export const PLANS_PAGE_SIZE = 25;
+
+/**
+ * Product categories of LG's test plans (the categoryId testplans is asked by), as LG's category
+ * list has them on 20 Nov 2026. Its "Testing Category", "Testing Category 2" and "Testing
+ * Category 3" are test entries and left out. A new category in LG needs adding here.
+ */
+export const PLAN_CATEGORIES = [
+  { id: "ae96a52b-2452-4c1d-913b-1c24ca162adf", name: "WashingMachine" },
+  { id: "f451c173-3f02-46c9-ba01-f8e978fcfeb3", name: "W/P - Water Purifier" },
+  { id: "bedfe577-fa22-4e33-839a-32f48678f6ee", name: "C/F - Ceiling Fan" },
+  { id: "cd57d1a7-b86a-459f-a184-1138ca75c344", name: "MWO - Microwave" },
+  { id: "2db5f316-30e8-4fcb-9259-adcdba03cf65", name: "AC - Air Conditioner" },
+  { id: "d8ac8fae-9afc-40e4-a33a-7674a2df0b61", name: "REF - Refrigerator" },
+  { id: "cba67dd0-de40-468f-8261-cf6399cc3b5f", name: "Others" },
+] as const;
+
+/** A configured category's id, by its name in LG's list. */
+export const planCategoryId = (name: (typeof PLAN_CATEGORIES)[number]["name"]) => PLAN_CATEGORIES.find((c) => c.name === name)!.id;
 
 /**
  * Sensor map of the "Environmental Chamber Test Machine" device type

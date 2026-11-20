@@ -1,9 +1,9 @@
-import type { ChamberReadings, LiveReadings, MachineTime, MachineTimeFigures, WorkloadDataset } from "@/types/domain";
+import type { ChamberReadings, LiveReadings, MachineTime, MachineTimeFigures, TestSuggestions, WorkloadDataset } from "@/types/domain";
 import type { ChamberDataSource } from "../types";
 import { AuthRequiredError } from "../errors";
-import { CHAMBER_SENSORS, CHAMBERS, chamberPageUrl, IOSENSE } from "./config";
-import { toChamber, toReadings, toTestRuns, type RawTestLog } from "./adapter";
-import { fetchLatestReadings, fetchRunDownTime, fetchTestLogs } from "./source";
+import { CHAMBER_SENSORS, CHAMBERS, chamberPageUrl, IOSENSE, PLAN_CATEGORIES } from "./config";
+import { toChamber, toPendingItems, toReadings, toTestRuns, type RawTestLog, type RawTestPlan } from "./adapter";
+import { fetchLatestReadings, fetchRunDownTime, fetchTestLogs, fetchTestPlans } from "./source";
 import { signIn, takeSsoFromUrl } from "./auth";
 import { keepRunDown, keptRunDown, runDownPieces } from "./runDownStore";
 
@@ -12,6 +12,9 @@ const READING_SENSORS = [CHAMBER_SENSORS.setTemperature, CHAMBER_SENSORS.actualT
 
 /** Runtime/downtime requests in flight at once. IOsense computes each on request and is LG's production server. */
 const RUN_DOWN_AT_ONCE = 2;
+
+/** Categories whose test plans are read at once: each page carries suggestions IOsense works out on request. */
+const PLAN_CATEGORIES_AT_ONCE = 2;
 
 /** "Runtime and downtime could not be loaded for Chamber 09, Chamber B: IOsense did not answer within 3 min." */
 function failureNote(failed: { index: number; reason: string }[]): string | undefined {
@@ -75,6 +78,33 @@ export const iosenseLiveSource: ChamberDataSource = {
       if (r.status === "rejected") failed.push(CHAMBERS[i].name);
     });
     return { byChamber, note: failed.length ? `Temperature and humidity could not be loaded for ${failed.join(", ")}.` : undefined } satisfies LiveReadings;
+  },
+  async getSuggestions(window, options) {
+    const now = options?.asOf ?? Date.now();
+    const plans: RawTestPlan[] = [];
+    const failed: string[] = [];
+    let next = 0;
+    let stop: unknown = null;
+    const worker = async () => {
+      while (next < PLAN_CATEGORIES.length && !stop) {
+        const category = PLAN_CATEGORIES[next++];
+        try {
+          plans.push(...(await fetchTestPlans(category.id, window.from, window.to, options?.signal)));
+        } catch (e) {
+          if (e instanceof AuthRequiredError || (e instanceof DOMException && e.name === "AbortError")) stop ??= e;
+          else failed.push(`${category.name} (${e instanceof Error ? e.message.replace(/\.$/, "") : String(e)})`);
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: PLAN_CATEGORIES_AT_ONCE }, worker));
+    if (stop) throw stop;
+    if (failed.length === PLAN_CATEGORIES.length) throw new Error(`Test plans could not be loaded: ${failed.join("; ")}.`);
+    return {
+      window,
+      items: toPendingItems(plans, new Set(CHAMBERS.map((c) => c.devID)), now),
+      asOf: now,
+      note: failed.length ? `Test plans could not be loaded for ${failed.join("; ")}.` : undefined,
+    } satisfies TestSuggestions;
   },
   async getMachineTime(window, options) {
     const byChamber: Record<string, MachineTimeFigures | null> = {};

@@ -3,6 +3,8 @@ import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { API, GOOD_SSO, SESSION, openSignedIn, replayIOsense } from "./replay";
 import { RUN_DOWN_OCTOBER } from "./fixtures/testLogs";
+import { TEST_PLANS } from "./fixtures/testPlans";
+import { PLAN_CATEGORIES } from "@/services/data-source/iosense/config";
 import { formatDaysHours } from "@/lib/format";
 
 /**
@@ -336,6 +338,71 @@ test("one KPI card at a time narrows the dashboard; the figures stay put", async
   await expect(kpi("Total Idle Chambers")).toContainText("· on 30 Sep");
   await expect(kpi("Total Inactive Chambers")).not.toContainText("· on");
   await page.screenshot({ path: `${SHOTS}/34-kpi-past-range.png` });
+});
+
+test("the bulb by a chamber shows the pending test items LG suggests for it; the panel goes chamber by chamber", async ({ page }) => {
+  // Plans awaiting approval get no suggestions; clubbing = running alongside an identical test.
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  const { calls } = await replayIOsense(page);
+  await openSignedIn(page, `${NOW}&range=currentMonth`);
+
+  // One GET per product category, newest plans first; October's plans fit in one page each.
+  const planCalls = () => calls.filter((c) => c.path.startsWith("/api/account/LGEC/testplans"));
+  await expect.poll(() => planCalls().length).toBe(PLAN_CATEGORIES.length);
+  for (const c of planCalls()) {
+    expect(c.auth).toBe(`Bearer ${SESSION}`);
+    expect(c.path).toContain("skip=0&limit=25&categoryId=");
+  }
+
+  // What the made-up plans hold for October: Not Started items of approved plans, and those that can club with Chamber 01's Hot & Cold cycle test.
+  const october = TEST_PLANS.filter((p) => p.createdAt! >= "2026-09-30T18:30" && p.createdAt! < "2026-10-31T18:30" && p.status === "Test Plan Approved");
+  const pending = october.flatMap((p) => p.testItems!.filter((i) => i.status === "Not Started").map((i) => ({ ...i, category: p.category! })));
+  const joinsChamber01 = pending.filter((i) => i.suggestedChambers!.some((c) => c.devID === "LGPLC_J1" && c.category === "clubbing"));
+  expect(joinsChamber01.length).toBeGreaterThan(1);
+
+  await expect(page.getByRole("button", { name: `Suggestions: ${pending.length} pending test items can go in now` })).toBeVisible();
+  const bulb = page.getByTestId("suggest-LGPLC_J1");
+  await expect(bulb).toHaveText(String(joinsChamber01.length));
+  await bulb.click();
+
+  const panel = page.getByRole("dialog", { name: "Suggested tests" });
+  await expect(panel).toContainText("Not started items of approved plans created 01 Oct – 31 Oct 2026");
+  await expect(page.getByTestId("suggest-tile-LGPLC_J1")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("suggest-summary")).toContainText(`Running Hot & Cold cycle test until`);
+  await expect(page.getByTestId("suggest-summary")).toContainText(`${joinsChamber01.length} pending items can run alongside it now (clubbing)`);
+  const join = panel.getByRole("region", { name: "Clubbing · runs alongside the running test" }).getByRole("listitem");
+  await expect(join).toHaveCount(joinsChamber01.length);
+  for (const card of await join.all()) await expect(card).toContainText("Runs alongside Hot & Cold cycle test");
+  await expect(panel).not.toContainText("Non_Chamber_Tests");
+
+  // Chamber 08 runs nothing: every pending item can start there, the longest waiting first.
+  await page.getByTestId("suggest-tile-LGPLC_N1").click();
+  await expect(page.getByTestId("suggest-summary")).toContainText(`Free now. ${pending.length} pending items can start here.`);
+  const ready = panel.getByRole("region", { name: "Ready to start" }).getByRole("listitem");
+  await expect(ready).toHaveCount(pending.length);
+  const waited = (card: number) => ready.nth(card).getByText(/days waiting$/).textContent().then((t) => parseInt(t!, 10));
+  expect(await waited(0)).toBeGreaterThanOrEqual(await waited(1));
+  await expect(panel).not.toContainText("Awaiting");
+  await ready.first().getByRole("button", { name: "Test condition" }).click();
+  await expect(ready.first()).toContainText("there should be no anomaly in appearance");
+  await page.screenshot({ path: `${SHOTS}/35-suggestions.png` });
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+
+  // The Product category filter narrows the suggestions too.
+  await page.locator("#filter-category").click();
+  const categories = page.getByRole("dialog", { name: "Select categories" });
+  await categories.getByRole("button", { name: "Clear" }).click();
+  await categories.getByRole("checkbox", { name: "WM - Washing Machine" }).check();
+  await page.keyboard.press("Escape");
+  const wm = joinsChamber01.filter((i) => i.category === "WM - Washing Machine");
+  await expect(bulb).toHaveText(String(wm.length));
+  await bulb.click();
+  await expect(panel).toContainText("· WM - Washing Machine");
+  await expect(panel.getByRole("region", { name: "Clubbing · runs alongside the running test" }).getByRole("listitem")).toHaveCount(wm.length);
+  expect(errors).toEqual([]);
 });
 
 test("a big range loads only the dates on screen", async ({ page }) => {

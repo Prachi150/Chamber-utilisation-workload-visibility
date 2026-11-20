@@ -1,7 +1,7 @@
 import { AuthRequiredError } from "../errors";
 import { getToken, iosenseError } from "./auth";
-import { ENDPOINTS, IOSENSE } from "./config";
-import type { RawReading, RawTestLog } from "./adapter";
+import { ENDPOINTS, IOSENSE, PLANS_PAGE_SIZE } from "./config";
+import type { RawReading, RawTestLog, RawTestPlan } from "./adapter";
 import type { MachineTimeFigures } from "@/types/domain";
 
 /**
@@ -14,7 +14,12 @@ export const RUN_DOWN_TIMEOUT_MS = 180_000;
 const duration = (ms: number) => (ms >= 60_000 ? `${ms / 60_000} min` : `${ms / 1000} s`);
 
 /** One authenticated PUT. Every failure becomes an Error; a rejected session becomes AuthRequiredError. */
-async function put<T>(path: string, body: unknown, signal?: AbortSignal, timeoutMs = CALL_TIMEOUT_MS): Promise<T> {
+const put = <T,>(path: string, body: unknown, signal?: AbortSignal, timeoutMs = CALL_TIMEOUT_MS) => request<T>("PUT", path, body, signal, timeoutMs);
+
+/** One authenticated GET, handled as PUT is. */
+const get = <T,>(path: string, signal?: AbortSignal, timeoutMs = CALL_TIMEOUT_MS) => request<T>("GET", path, undefined, signal, timeoutMs);
+
+async function request<T>(method: "GET" | "PUT", path: string, body: unknown, signal: AbortSignal | undefined, timeoutMs: number): Promise<T> {
   const token = getToken();
   if (!token) throw new AuthRequiredError("This page was opened without an IOsense sign-in token.");
   // Aborts on the caller's signal or after timeoutMs, whichever comes first.
@@ -32,15 +37,15 @@ async function put<T>(path: string, body: unknown, signal?: AbortSignal, timeout
   let json: { success?: boolean; data?: T } | null;
   try {
     res = await fetch(`${IOSENSE.apiUrl}${path}`, {
-      method: "PUT",
+      method,
       headers: {
         Accept: "application/json",
-        "Content-Type": "application/json",
+        ...(method === "PUT" ? { "Content-Type": "application/json" } : {}),
         Authorization: `Bearer ${token}`,
         organisation: IOSENSE.organisation,
         "ngsw-bypass": "true",
       },
-      body: JSON.stringify(body),
+      body: method === "PUT" ? JSON.stringify(body) : undefined,
       signal: call.signal,
     });
     json = await res.json().catch((e: unknown) => {
@@ -75,6 +80,23 @@ export async function fetchTestLogs(devID: string, from: number, to: number, sig
     for (const b of batch) rows.push(...(b.data ?? []));
   }
   return rows;
+}
+
+/**
+ * One category's test plans created in [from, to). Plans come newest first, so pages are read
+ * until one reaches back before `from` (or runs out).
+ */
+export async function fetchTestPlans(categoryId: string, from: number, to: number, signal?: AbortSignal): Promise<RawTestPlan[]> {
+  const limit = PLANS_PAGE_SIZE;
+  const plans: RawTestPlan[] = [];
+  // At most 2,000 plans: a guard against a server that ignores `skip`, not a real limit.
+  for (let skip = 0; skip < 2000; skip += limit) {
+    const page = (await get<RawTestPlan[]>(ENDPOINTS.testPlans(categoryId, skip, limit), signal)) ?? [];
+    const created = page.map((p) => Date.parse(p.createdAt ?? ""));
+    plans.push(...page.filter((_, i) => created[i] >= from && created[i] < to));
+    if (page.length < limit || Math.min(...created.filter(Number.isFinite)) < from) break;
+  }
+  return plans;
 }
 
 /** The latest reading of each of these sensors on one chamber. */

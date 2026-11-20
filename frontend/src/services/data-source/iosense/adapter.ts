@@ -1,4 +1,4 @@
-import type { Chamber, ChamberReadings, TestRun, TestStatus } from "@/types/domain";
+import type { Chamber, ChamberReadings, ChamberSuggestion, PendingTestItem, SuggestionFit, TestRun, TestStatus } from "@/types/domain";
 import type { ChamberDevice } from "./config";
 
 /** A row of PUT /api/account/LGEC/testLogs/{page}/{limit}, as returned by IOsense. */
@@ -136,4 +136,105 @@ export function toTestRuns(rows: RawTestLog[], now: number) {
   const notices: string[] = [];
   if (skipped) notices.push(`${skipped} test log${skipped === 1 ? " has" : "s have"} no start date and ${skipped === 1 ? "is" : "are"} not shown.`);
   return { tests, notices };
+}
+
+/** A chamber LG suggests for a test item (testplans → testItems[].suggestedChambers[]). */
+export interface RawSuggestedChamber {
+  devID?: string | null;
+  devName?: string | null;
+  /** "clubbing" | "idle" | "busy". */
+  category?: string | null;
+  reason?: string | null;
+  /** ISO. When the item could go in. */
+  startTime?: string | null;
+  /** ISO. Busy chambers: when they free up. */
+  availableAt?: string | null;
+  remainingTimeMs?: number | null;
+  runningTest?: { planId?: string | null; itemId?: string | null; testName?: string | null; endDateTime?: string | null } | null;
+}
+
+export interface RawTestItem {
+  itemId?: string | null;
+  itemName?: string | null;
+  itemType?: string | null;
+  condition?: string | null;
+  specification?: string | null;
+  sampleQuantity?: number | string | null;
+  /** "Not Started" until the item is booked into a chamber. */
+  status?: string | null;
+  suggestedChambers?: RawSuggestedChamber[] | null;
+}
+
+/** A row of GET /api/account/LGEC/testplans. Approvers, requester and watchers are not read. */
+export interface RawTestPlan {
+  _id?: string;
+  planId?: string | null;
+  category?: string | null;
+  categoryId?: string | null;
+  testPlanName?: string | null;
+  partName?: string | null;
+  partNumber?: string | null;
+  supplierName?: string | null;
+  /** e.g. "Test Plan Approved", "Test Plan Under Approval :  RAC PL". */
+  status?: string | null;
+  createdAt?: string | null;
+  testItems?: RawTestItem[] | null;
+}
+
+const FITS: readonly SuggestionFit[] = ["clubbing", "idle", "busy"];
+
+function toSuggestion(raw: RawSuggestedChamber, now: number): ChamberSuggestion | null {
+  const fit = str(raw.category).toLowerCase() as SuggestionFit;
+  if (!raw.devID || !FITS.includes(fit)) return null;
+  const from = epoch(raw.availableAt) ?? epoch(raw.startTime) ?? now;
+  const running = raw.runningTest && str(raw.runningTest.testName);
+  return {
+    chamberId: raw.devID,
+    fit,
+    reason: str(raw.reason),
+    from,
+    ...(fit === "clubbing" && running ? { runningTest: { name: running, endsAt: epoch(raw.runningTest?.endDateTime) ?? undefined } } : {}),
+  };
+}
+
+/**
+ * The test items of approved plans that have not started, each with the suggested chambers that
+ * are on the dashboard (LG also lists "Non_Chamber_Tests"), in LG's order. A plan awaiting
+ * approval cannot be tested yet, so its items get no suggestions, although LG lists some.
+ */
+export function toPendingItems(plans: RawTestPlan[], chamberIds: ReadonlySet<string>, now: number): PendingTestItem[] {
+  const items: PendingTestItem[] = [];
+  for (const p of plans) {
+    const createdAt = epoch(p.createdAt);
+    const planId = str(p.planId);
+    if (createdAt == null || !planId) continue;
+    // "Test Plan Under Approval : RAC PL" and the like; "Test Plan Approved" and later stages go on.
+    if (/under approval|awaiting|pending|reject/i.test(str(p.status))) continue;
+    const plan = {
+      id: planId,
+      name: str(p.testPlanName) || planId,
+      partName: str(p.partName),
+      partNumber: str(p.partNumber),
+      supplier: str(p.supplierName),
+      createdAt,
+    };
+    for (const it of p.testItems ?? []) {
+      if (str(it.status).toLowerCase() !== "not started" || !it.itemId) continue;
+      items.push({
+        id: it.itemId,
+        name: str(it.itemName) || "Untitled test item",
+        type: str(it.itemType) || "Unspecified",
+        productCategory: str(p.category) || "Unspecified",
+        condition: str(it.condition) || undefined,
+        // Kept as written: specifications are multi-line.
+        specification: typeof it.specification === "string" && it.specification.trim() ? it.specification.trim() : undefined,
+        sampleQuantity: num(it.sampleQuantity) ?? 0,
+        plan,
+        suggestions: (it.suggestedChambers ?? [])
+          .map((s) => toSuggestion(s, now))
+          .filter((s): s is ChamberSuggestion => s != null && chamberIds.has(s.chamberId)),
+      });
+    }
+  }
+  return items;
 }

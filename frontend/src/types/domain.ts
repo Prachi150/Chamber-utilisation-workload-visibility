@@ -138,3 +138,52 @@ export interface WorkloadQuery {
   from: EpochMs;
   to: EpochMs;
 }
+
+/**
+ * How a chamber could take a pending test item, in LG's own ranking: "clubbing" = an identical
+ * test is running there and the item can run alongside it; "idle" = the chamber is free now;
+ * "busy" = it runs something else until `from`.
+ */
+export type SuggestionFit = "clubbing" | "idle" | "busy";
+
+export interface ChamberSuggestion {
+  chamberId: string;
+  fit: SuggestionFit;
+  /** LG's wording, e.g. "Identical test running – 146h 23m remaining". */
+  reason: string;
+  /** When the item could go in: now for clubbing and idle, when the chamber frees up for busy. */
+  from: EpochMs;
+  /** Clubbing: the identical test already running there, which the item can run alongside. */
+  runningTest?: { name: string; endsAt?: EpochMs };
+}
+
+/** A not-started test item of an approved reliability test plan, with the chambers LG suggests for it. */
+export interface PendingTestItem {
+  id: string;
+  name: string;
+  type: TestType;
+  productCategory: ProductCategory;
+  condition?: string;
+  specification?: string;
+  sampleQuantity: number;
+  plan: {
+    id: string;
+    name: string;
+    partName: string;
+    partNumber: string;
+    supplier: string;
+    createdAt: EpochMs;
+  };
+  /** In LG's order (clubbing, then idle, then busy), chambers on this dashboard only. */
+  suggestions: ChamberSuggestion[];
+}
+
+export interface TestSuggestions {
+  /** Plans created in this window. */
+  window: WorkloadQuery;
+  items: PendingTestItem[];
+  /** When LG worked the suggestions out. */
+  asOf: EpochMs;
+  /** Why some plans are missing, in plain language. */
+  note?: string;
+}

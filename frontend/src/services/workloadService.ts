@@ -1,4 +1,4 @@
-import type { LiveReadings, MachineTime, WorkloadDataset, WorkloadQuery } from "@/types/domain";
+import type { LiveReadings, MachineTime, TestSuggestions, WorkloadDataset, WorkloadQuery } from "@/types/domain";
 import { AuthRequiredError, getDataSource } from "./data-source";
 import type { Range } from "@/lib/utilisation/periods";
 import { alignToColumns } from "@/lib/timeline/scale";
@@ -50,6 +50,20 @@ export async function fetchReadings(options: { signal?: AbortSignal } = {}): Pro
   } catch (e) {
     if (e instanceof AuthRequiredError || (e instanceof DOMException && e.name === "AbortError")) throw e;
     return { byChamber: {}, note: `Temperature and humidity could not be loaded: ${e instanceof Error ? e.message : String(e)}` };
+  }
+}
+
+/**
+ * Test items not started yet from plans created in the period, with suggested chambers.
+ * Failures other than sign-in become a note.
+ */
+export async function fetchSuggestions(period: Range, options: { asOf?: number; signal?: AbortSignal } = {}): Promise<TestSuggestions | undefined> {
+  const window = { from: period.start, to: period.end };
+  try {
+    return await getDataSource().getSuggestions?.(window, options);
+  } catch (e) {
+    if (e instanceof AuthRequiredError || (e instanceof DOMException && e.name === "AbortError")) throw e;
+    return { window, items: [], asOf: options.asOf ?? Date.now(), note: e instanceof Error ? e.message : String(e) };
   }
 }
 

@@ -20,13 +20,31 @@ Read-only. Headers on every call: `Authorization: Bearer <session>`, `organisati
 | `PUT /api/account/LGEC/testLogs/{page}/{limit}` | Every test run on the timeline | Body `{startTime, endTime, devID, search: {}}` (ISO). Returns runs **overlapping** the window, with `totalCount` for paging. One call per chamber; page size 100. |
 | `PUT /api/account/deviceData/lastDP` | Latest temperature and humidity per chamber | Body `{devID, sensors: ["D0", "D1", "D2", "D3"]}` → `{devID, data: {D0: {time, value}, …}}`. Values are text; a sensor without readings is `[]`. A chamber whose controller stopped reporting still returns its last values (31 Oct: Chamber 12's were from 28 Oct, Chamber 11's from January), so the dashboard shows the age of readings older than 15 min. Loaded on open, sign-in and Refresh. |
 | `PUT /api/account/LGEC/runTimeDownTime` | Runtime and Downtime per chamber | Body as above, for exactly the selected date range. LG sends an inclusive end (`…T18:29:59.999Z` = 23:59:59.999 IST), and so do we. Returns `{runTime, downTime}` in **seconds**. Shown as LG shows it: whole hours, rounded down. |
+| `GET /api/account/LGEC/testplans?skip={n}&limit=25&categoryId={id}` | Suggested tests (the bulb by each chamber, and **Suggestions** in the header) | Returns `{success, totalCount, data[]}`: one category's reliability test plans, **newest first** (`createdAt`). Each plan has `testItems[]` with `status` ("Not Started" until booked) and `suggestedChambers[]`, worked out on request: `{devID, devName, category, reason, startTime, availableAt?, remainingTimeMs?, runningTest?}` where `category` is `clubbing` (an identical test is running; `runningTest.testName`, `endDateTime`), `idle`, or `busy` (`availableAt`). Read for the 7 categories below, 2 at a time, 25 plans a page, until a page reaches back before the selected range. Only **approved** plans **created** in the range, and their items still Not Started, are shown: a plan awaiting approval (`status` "Test Plan Under Approval : …") cannot be tested yet, so its items get no suggestions although LG lists some. `clubbing` means the item can run alongside the identical test already in the chamber. `Non_Chamber_Tests` is dropped. A page of 25 is about 160 KB. Approvers, requester, watchers and `approvalData` (names and e-mail addresses) are never read. |
 
 **Never call:** `PUT /api/account/LGEC/updateTestLogs`. It is a write call; it appears in the recordings because the LG UI saved a test while they were captured.
 
 Recorded but **not used**:
 
+- `GET /api/account/LGEC/suggestedChambers?planId&itemId&categoryId`: one item's suggested chambers, the same list `testplans` already carries per item (plus `itemName`, `specification`, `sampleQuantity`, `fetchedAt`). Using it would mean one call per item.
+- `PUT /api/account/table/getRows3` with `{devID: "Test_Item", limit, page, rawData: true}`: every test item ever planned (4,852 on 20 Nov 2026) as `D0` itemId, `D1` planId, `D2` category, `D3` type, `D4` name, `D5`/`D6` condition and specification, `D7` samples. It has no status and no dates, so it cannot tell which items are pending.
+
 - `devices`, `devices/1/20`: device list and sensor names.
 - `userEntity/fetch`, `notif/all`.
+
+## Test plan categories (`categoryId`)
+
+`testplans` is asked per category. These are LG's product categories as its category list had them on 20 Nov 2026 (`{success, data: [{id, name, description, testPlanStages, resultReportStages, …}]}`; only `id` and `name` are used, the approvers in the stages never). They are configured in `PLAN_CATEGORIES` in `config.ts`; a new category in LG needs adding there. The list's "Testing Category", "Testing Category 2" and "Testing Category 3" are test entries and left out.
+
+| categoryId | Category |
+|---|---|
+| ae96a52b-2452-4c1d-913b-1c24ca162adf | WashingMachine |
+| f451c173-3f02-46c9-ba01-f8e978fcfeb3 | W/P - Water Purifier |
+| bedfe577-fa22-4e33-839a-32f48678f6ee | C/F - Ceiling Fan |
+| cd57d1a7-b86a-459f-a184-1138ca75c344 | MWO - Microwave |
+| 2db5f316-30e8-4fcb-9259-adcdba03cf65 | AC - Air Conditioner |
+| d8ac8fae-9afc-40e4-a33a-7674a2df0b61 | REF - Refrigerator |
+| cba67dd0-de40-468f-8261-cf6399cc3b5f | Others |
 
 ## Chambers (`devID` → name)
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, FileSpreadsheet, Info, Loader2, RefreshCw } from "lucide-react";
+import { AlertTriangle, FileSpreadsheet, Info, Lightbulb, Loader2, RefreshCw } from "lucide-react";
 import { useDashboardFilters } from "@/hooks/useDashboardFilters";
 import { useReferenceClock, useWorkloadData } from "@/hooks/useWorkloadData";
 import { buildDashboardModel, chamberWindowDetail, createEngine } from "@/lib/utilisation/aggregate";
@@ -18,6 +18,9 @@ import { ChamberGantt } from "./ChamberGantt";
 import { KpiCards } from "./KpiCards";
 import { kpiFigures, liveFocus, withFocus } from "@/lib/utilisation/kpis";
 import { SignInRequired } from "./SignInRequired";
+import { firstSuggestedChamber, SuggestionsPanel } from "./SuggestionsPanel";
+import { useTestSuggestions } from "@/hooks/useTestSuggestions";
+import { canGoInNow, filterItems, suggestionsByChamber } from "@/lib/suggestions";
 
 /** Signs in from a `?token=` link, if there is one. Resolves to why it failed, if it did. */
 async function signInFromLink(source: ChamberDataSource): Promise<string | null> {
@@ -66,6 +69,10 @@ export function ChamberUtilisationDashboard() {
   // Time scale chosen on the timeline; falls back to a fit for the range whenever the range changes.
   const [scaleChoice, setScaleChoice] = useState<{ rangeKey: string; scale: TimeScale } | null>(null);
   const [exporting, setExporting] = useState(false);
+  // The chamber the suggestions panel shows; null when closed.
+  const [suggestFor, setSuggestFor] = useState<string | null>(null);
+  // Bumped by Refresh so suggestions reload even within the same minute.
+  const [refreshes, setRefreshes] = useState(0);
   const [exportError, setExportError] = useState<string | null>(null);
 
   const period = useMemo(
@@ -114,7 +121,20 @@ export function ChamberUtilisationDashboard() {
   const refresh = useCallback(() => {
     clock.refresh();
     retry();
+    setRefreshes((n) => n + 1);
   }, [clock, retry]);
+
+  // Pending test items LG suggests chambers for, narrowed by Product category and Test type.
+  const tests = useTestSuggestions(period, clock.now, refreshes);
+  const pending = useMemo(() => (tests.suggestions && filters ? filterItems(tests.suggestions.items, filters) : []), [tests.suggestions, filters]);
+  const allChambers = workload.data?.chambers;
+  const byChamber = useMemo(
+    () => (tests.suggestions && allChambers ? suggestionsByChamber(pending, allChambers.map((c) => c.id)) : undefined),
+    [tests.suggestions, allChambers, pending],
+  );
+  const nameOf = useCallback((id: string) => allChambers?.find((c) => c.id === id)?.name ?? id, [allChambers]);
+  const goInNow = pending.filter((i) => i.suggestions.some(canGoInNow)).length;
+  const closeSuggestions = useCallback(() => setSuggestFor(null), []);
 
   // Filter choices come from the data, so they always match the source's own wording.
   const options = useMemo(() => {
@@ -149,6 +169,20 @@ export function ChamberUtilisationDashboard() {
     // The page scrolls with the browser's own scrollbar; the timeline never scrolls inside itself.
     <div className="flex min-h-full flex-1 flex-col">
       <AppBar preview={preview}>
+        <button
+          type="button"
+          onClick={() => model && setSuggestFor(firstSuggestedChamber(model.chamberRows.map((r) => r.chamber), byChamber ?? {}))}
+          disabled={!model}
+          aria-label={tests.suggestions ? `Suggestions: ${goInNow} pending test item${goInNow === 1 ? "" : "s"} can go in now` : "Suggestions"}
+          className={BAR_BUTTON}
+        >
+          <Lightbulb size={16} strokeWidth={2.2} className="fill-[#fde68a] text-[#b45309]" /> Suggestions
+          {tests.suggestions ? (
+            <span className="tabular rounded-full bg-[#fef3c6] px-1.5 text-[11px] font-bold leading-[18px] text-[#973c00]">{goInNow}</span>
+          ) : (
+            tests.loading && <Loader2 size={13} className="animate-spin text-ink-3" aria-hidden />
+          )}
+        </button>
         <button type="button" onClick={exportExcel} disabled={!model || exporting} className={BAR_BUTTON}>
           {exporting ? <Loader2 size={16} className="animate-spin" /> : <FileSpreadsheet size={16} />} Export Excel
         </button>
@@ -236,8 +270,25 @@ export function ChamberUtilisationDashboard() {
                 readings={readings}
                 chamberUrl={chamberUrl}
                 busy={busy}
+                suggestions={byChamber}
+                onSuggest={setSuggestFor}
               />
             </div>
+
+            <SuggestionsPanel
+              chamberId={suggestFor}
+              chambers={model.chamberRows.map((r) => r.chamber)}
+              nameOf={nameOf}
+              byChamber={byChamber ?? {}}
+              items={pending}
+              data={tests.suggestions}
+              loading={tests.loading}
+              periodLabel={period.rangeLabel}
+              filterLabel={[...filters.productCategories, ...filters.testTypes].join(" · ") || null}
+              now={now}
+              onSelect={setSuggestFor}
+              onClose={closeSuggestions}
+            />
 
             {engine && (
               <DrillDownDrawer

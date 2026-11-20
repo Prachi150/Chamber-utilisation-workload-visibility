@@ -1,4 +1,4 @@
-import type { LiveReadings, MachineTime, WorkloadDataset, WorkloadQuery } from "@/types/domain";
+import type { LiveReadings, MachineTime, TestSuggestions, WorkloadDataset, WorkloadQuery } from "@/types/domain";
 
 /**
  * Port that the workload provider implements. The dashboard only ever talks to this
@@ -30,4 +30,9 @@ export interface ChamberDataSource {
   /** Each chamber's latest set and actual temperature and humidity, when the source has them. */
   getReadings?(options?: { signal?: AbortSignal }): Promise<LiveReadings>;
   getMachineTime?(window: WorkloadQuery, options?: { asOf?: number; signal?: AbortSignal; onProgress?: (partial: MachineTime) => void }): Promise<MachineTime>;
+  /**
+   * Test items not started yet, from test plans created in this window, with the chambers the
+   * source suggests for each as of now. Throws AuthRequiredError like getWorkload.
+   */
+  getSuggestions?(window: WorkloadQuery, options?: { asOf?: number; signal?: AbortSignal }): Promise<TestSuggestions>;
 }
