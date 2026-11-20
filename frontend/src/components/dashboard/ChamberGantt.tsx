@@ -12,8 +12,7 @@ import { Card } from "@/components/ui/Card";
 import { SegmentedControl } from "@/components/ui/Controls";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { TooltipBody, useFloatingTooltip } from "@/components/ui/Tooltip";
-import { CHAMBER_STATE, StatusChip } from "./visuals";
-import { loggedTests, type ChamberStatus } from "@/lib/chamberState";
+import { StatusChip } from "./visuals";
 import { suggestionCount, type ChamberSuggestions } from "@/lib/suggestions";
 
 interface Props {
@@ -37,8 +36,6 @@ interface Props {
   suggestions?: Record<string, ChamberSuggestions>;
   /** Opens the suggestions panel on a chamber (the bulb by its name). */
   onSuggest?: (chamberId: string) => void;
-  /** Running / Idle / Inactive per chamber, from its Runtime signal; absent until the readings are in. */
-  states?: Record<string, ChamberStatus>;
 }
 
 const LABEL_W = 236;
@@ -72,7 +69,7 @@ const SCALE_OPTIONS: { value: TimeScale; label: string }[] = [
   { value: "month", label: "Monthly" },
 ];
 
-export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectTest, onSelectChamber, itemsForWindow, machineTime, readings, chamberUrl, busy, suggestions, onSuggest, states }: Props) {
+export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectTest, onSelectChamber, itemsForWindow, machineTime, readings, chamberUrl, busy, suggestions, onSuggest }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const head = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLDivElement>(null);
@@ -177,17 +174,6 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
               Runtime &amp; downtime · {runDownDone} of {rows.length}
             </span>
           )}
-          {states && (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-r border-line pr-4" aria-label="Chamber status">
-              <span className="text-[11px] font-medium text-ink-3">Chamber</span>
-              {(["running", "idle", "inactive"] as const).map((k) => (
-                <span key={k} title={CHAMBER_STATE[k].meaning} className="inline-flex items-center gap-1.5 text-[11px] text-ink-2">
-                  <span aria-hidden className={`size-2 rounded-full ${CHAMBER_STATE[k].dot}`} />
-                  {CHAMBER_STATE[k].label}
-                </span>
-              ))}
-            </div>
-          )}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             {(["planned", "running", "downtime", "cancelled", "completed"] as const).map((k) => (
               <span key={k} className="inline-flex items-center gap-1.5 text-[11px] text-ink-2">
@@ -267,8 +253,7 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
                     <div className="pointer-events-none relative flex min-h-0 flex-1 flex-col justify-center gap-1.5 px-4 py-2">
                       <span className="flex items-baseline justify-between gap-2">
                         <span className="flex min-w-0 items-center gap-1.5">
-                          {states && <StateDot status={states[chamber.id]} onClick={() => onSelectChamber(chamber.id)} />}
-                          <span className="whitespace-nowrap text-[13px] font-semibold text-ink group-hover:text-brand-700">{chamber.name}</span>
+                          <span className="text-[13px] font-semibold text-ink group-hover:text-brand-700">{chamber.name}</span>
                           {chamberUrl?.(chamber.id) && (
                             <a
                               href={chamberUrl(chamber.id)!}
@@ -449,28 +434,6 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
       )}
       {tip.node}
     </Card>
-  );
-}
-
-/** A dot before a chamber's name: Running, Idle or Inactive; hollow when it sends no Runtime signal. */
-function StateDot({ status, onClick }: { status: ChamberStatus | undefined; onClick: () => void }) {
-  const look = status ? CHAMBER_STATE[status.state] : null;
-  const label = !look
-    ? "Status unknown: no Runtime signal"
-    : `${look.label}: ${look.meaning}${status!.tests.length ? ` (${status!.state === "inactive" ? `the log has ${loggedTests(status!)}` : status!.tests.map((t) => t.testName).join(", ")})` : ""}`;
-  return (
-    <span
-      role="img"
-      aria-label={label}
-      title={label}
-      data-testid="chamber-state"
-      data-state={status?.state ?? "unknown"}
-      onClick={onClick}
-      // Sits in the label's left margin, so the name line keeps its width.
-      className={`pointer-events-auto -ml-3 size-2 shrink-0 cursor-pointer rounded-full ${look ? look.dot : "ring-1 ring-inset ring-[#90a1b9]"} ${
-        status?.state === "running" ? "shadow-[0_0_0_3px_rgb(59_125_221/0.18)]" : status?.state === "idle" ? "shadow-[0_0_0_3px_rgb(18_163_122/0.18)]" : ""
-      }`}
-    />
   );
 }
 

@@ -231,30 +231,6 @@ test("each chamber shows its latest temperature and humidity, actual / set, as o
   await page.screenshot({ path: `${SHOTS}/29-right-now.png` });
 });
 
-test("each chamber shows whether it is running, idle or switched off, from its Runtime signal (D20)", async ({ page }) => {
-  await replayIOsense(page);
-  await openSignedIn(page, `${NOW}&range=currentMonth`);
-  const state = (id: string) => page.getByTestId(`gantt-row-${id}`).getByTestId("chamber-state");
-  // D20 = 1 with tests running; D20 = 1 with none (Chamber 11); D20 = 0 (Chamber 08, no tests; Chamber 05, whatever its log says).
-  await expect(state("LGPLC_J1")).toHaveAttribute("data-state", "running");
-  await expect(state("LGPLC_L1")).toHaveAttribute("data-state", "idle");
-  await expect(state("LGPLC_N1")).toHaveAttribute("data-state", "inactive");
-  await expect(state("LGPLC_H1")).toHaveAttribute("data-state", "inactive");
-  await expect(state("LGPLC_H1")).toHaveAttribute("title", /^Inactive: switched off \(the log has .*THB Test in Downtime/);
-  await expect(state("LGPLC_L1")).toHaveAttribute("title", "Idle: switched on, no test running");
-  const legend = page.getByLabel("Chamber status");
-  for (const word of ["Running", "Idle", "Inactive"]) await expect(legend).toContainText(word);
-
-  await page.getByTestId("gantt-row-LGPLC_H1").click();
-  const rightNow = page.getByRole("dialog").locator("section").filter({ has: page.getByRole("heading", { name: "Right now" }) });
-  await expect(rightNow).toContainText("Inactive");
-  await expect(rightNow).toContainText(/Switched off, though the log has .*THB Test in Downtime/);
-  await page.screenshot({ path: `${SHOTS}/36-chamber-status.png` });
-  await page.getByRole("button", { name: "Close details" }).click();
-  await page.getByTestId("gantt-row-LGPLC_L1").click();
-  await expect(rightNow).toContainText("IdleSwitched on, no test running");
-});
-
 test("the ↗ by a chamber's name opens its IOsense page in a new tab; the rest of the label opens its panel", async ({ page, context }) => {
   await context.route("http://10.102.120.46/devices/**", (route) => route.fulfill({ contentType: "text/html", body: "<title>IOsense chamber page</title>" }));
   await replayIOsense(page);
@@ -290,9 +266,8 @@ test("shows LG's five statuses and the four KPIs for the range", async ({ page }
 
   const kpis = page.getByTestId("kpis");
   for (const label of ["Overall Utilization", "Total Active Tests", "Total Idle Chambers", "Total Inactive Chambers"]) await expect(kpis).toContainText(label);
-  // From each chamber's Runtime signal (D20): Chamber 11 is switched on with nothing running; Chambers 05 and 08 are switched off.
-  await expect(kpis.getByText("Total Idle Chambers").locator("..")).toContainText("01");
-  await expect(kpis.getByText("Total Inactive Chambers").locator("..")).toContainText("02");
+  // Chamber 08 has no tests at all; it is the one inactive chamber.
+  await expect(kpis.getByText("Total Inactive Chambers").locator("..")).toContainText("01");
   await expect(kpis.getByText("Overall Utilization").locator("..")).toContainText(/\d+%/);
 
   await page.getByRole("button", { name: /^Test status/ }).click();
@@ -321,7 +296,6 @@ test("one KPI card at a time narrows the dashboard; the figures stay put", async
   await expect(rows).toHaveCount(12);
   const kpis = page.getByTestId("kpis");
   const kpi = (name: string) => kpis.getByRole("button", { name: new RegExp(`^${name}`) });
-  await expect(kpi("Total Inactive Chambers")).toContainText("02"); // chamber status is in
   const figures = await kpis.innerText();
 
   // Active tests: only the tests running now (In Progress or Downtime). The filter pills are left as they were.
@@ -334,13 +308,12 @@ test("one KPI card at a time narrows the dashboard; the figures stay put", async
   await expect(page.getByRole("button", { name: /^Test status All$/ })).toBeVisible();
   expect(await kpis.innerText()).toBe(figures);
 
-  // Then Inactive: it takes over from Active, and means switched off (Chambers 05 and 08).
+  // Then Inactive: it takes over from Active, and means "no tests at all" (just Chamber 08).
   await kpi("Total Inactive Chambers").click();
   await expect(kpi("Total Inactive Chambers")).toHaveAttribute("aria-pressed", "true");
   await expect(kpi("Total Active Tests")).toHaveAttribute("aria-pressed", "false");
-  await expect(rows).toHaveCount(2);
+  await expect(rows).toHaveCount(1);
   await expect(page.getByTestId("gantt-row-LGPLC_N1")).toBeVisible();
-  await expect(page.getByTestId("gantt-row-LGPLC_H1")).toBeVisible();
   await expect(page.getByRole("button", { name: /^Chamber All$/ })).toBeVisible();
   expect(await kpis.innerText()).toBe(figures);
   expect(page.url()).toContain("kpi=inactive");
@@ -348,7 +321,7 @@ test("one KPI card at a time narrows the dashboard; the figures stay put", async
 
   // Kept on reload; a second click shows everything again.
   await page.reload();
-  await expect(rows).toHaveCount(2);
+  await expect(rows).toHaveCount(1);
   await kpi("Total Inactive Chambers").click();
   await expect(rows).toHaveCount(12);
   await expect(kpi("Total Inactive Chambers")).toHaveAttribute("aria-pressed", "false");
@@ -358,15 +331,12 @@ test("one KPI card at a time narrows the dashboard; the figures stay put", async
   await kpi("Overall Utilization").click();
   await expect.poll(() => page.evaluate(() => Math.round(document.getElementById("test-timeline")!.getBoundingClientRect().top))).toBeLessThan(5);
 
-  // A past range: Active describes its last day, and says so. Chamber status is live only, so Idle and Inactive are not given.
+  // A past range: Active and Idle describe its last day, and say so.
   await openSignedIn(page, `${NOW}&range=previousMonth`);
   await expect(kpi("Total Active Tests")).toContainText("Total Active Tests · on 30 Sep");
   await expect(kpi("Total Active Tests")).not.toContainText(/\b00\b/);
-  for (const name of ["Total Idle Chambers", "Total Inactive Chambers"]) {
-    await expect(kpi(name)).toContainText("—");
-    await expect(kpi(name)).toBeDisabled();
-    await expect(kpi(name)).toHaveAttribute("title", "Chamber status is live: pick a period that includes today");
-  }
+  await expect(kpi("Total Idle Chambers")).toContainText("· on 30 Sep");
+  await expect(kpi("Total Inactive Chambers")).not.toContainText("· on");
   await page.screenshot({ path: `${SHOTS}/34-kpi-past-range.png` });
 });
 
@@ -405,17 +375,11 @@ test("the bulb by a chamber shows the pending test items LG suggests for it; the
   const join = panel.getByRole("region", { name: "Clubbing · runs alongside the running test" }).getByRole("listitem");
   await expect(join).toHaveCount(joinsChamber01.length);
   for (const card of await join.all()) await expect(card).toContainText("Runs alongside Hot & Cold cycle test");
-  await expect(join.first()).toContainText(/Also free now: .*Chamber 08 \(off\)/);
   await expect(panel).not.toContainText("Non_Chamber_Tests");
 
   // Chamber 08 runs nothing: every pending item can start there, the longest waiting first.
   await page.getByTestId("suggest-tile-LGPLC_N1").click();
   await expect(page.getByTestId("suggest-summary")).toContainText(`Free now. ${pending.length} pending items can start here.`);
-  // Its Runtime signal is 0: LG lists it as free, the dashboard says it is switched off.
-  await expect(page.getByTestId("suggest-tile-LGPLC_N1").getByRole("img", { name: "Switched off" })).toBeVisible();
-  await expect(page.getByTestId("suggest-summary")).toContainText("Switched off right now (Runtime signal 0): it needs switching on before a test goes in.");
-  await expect(page.getByTestId("suggest-tile-LGPLC_L1").getByRole("img", { name: "Switched off" })).toHaveCount(0);
-  await expect(panel).toContainText("1 switched off");
   const ready = panel.getByRole("region", { name: "Ready to start" }).getByRole("listitem");
   await expect(ready).toHaveCount(pending.length);
   const waited = (card: number) => ready.nth(card).getByText(/days waiting$/).textContent().then((t) => parseInt(t!, 10));

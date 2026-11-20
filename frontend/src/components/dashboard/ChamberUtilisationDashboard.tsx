@@ -21,7 +21,6 @@ import { SignInRequired } from "./SignInRequired";
 import { firstSuggestedChamber, SuggestionsPanel } from "./SuggestionsPanel";
 import { useTestSuggestions } from "@/hooks/useTestSuggestions";
 import { canGoInNow, filterItems, suggestionsByChamber } from "@/lib/suggestions";
-import { chamberStates } from "@/lib/chamberState";
 
 /** Signs in from a `?token=` link, if there is one. Resolves to why it failed, if it did. */
 async function signInFromLink(source: ChamberDataSource): Promise<string | null> {
@@ -87,14 +86,9 @@ export function ChamberUtilisationDashboard() {
   // The KPIs count what the filters select; a picked KPI card then narrows what is shown below it.
   const baseEngine = useMemo(() => (workload.data && filters ? createEngine(workload.data, filters, ACTIVE_DEFINITION) : null), [workload.data, filters]);
   const baseModel = useMemo(() => (baseEngine && shown ? buildDashboardModel(baseEngine, shown) : null), [baseEngine, shown]);
-  // Running / Idle / Inactive per chamber: its Runtime signal (D20) and the tests running in it, whatever the filters.
-  const states = useMemo(
-    () => (workload.data ? chamberStates(workload.data.chambers, workload.data.tests, workload.readings) : undefined),
-    [workload.data, workload.readings],
-  );
   const kpis = useMemo(
-    () => (baseModel && shown && clock.now != null ? kpiFigures(baseModel.chamberRows, baseModel.kpis.total.utilisation, shown, clock.now, states) : null),
-    [baseModel, shown, clock.now, states],
+    () => (baseModel && shown && clock.now != null ? kpiFigures(baseModel.chamberRows, baseModel.kpis.total.utilisation, shown, clock.now) : null),
+    [baseModel, shown, clock.now],
   );
   const focus = filters && kpis ? liveFocus(filters.kpi, kpis) : null;
   const shownFilters = useMemo(() => (filters && kpis ? withFocus(filters, focus, kpis, workload.data?.tests ?? []) : filters), [filters, focus, kpis, workload.data]);
@@ -278,7 +272,6 @@ export function ChamberUtilisationDashboard() {
                 busy={busy}
                 suggestions={byChamber}
                 onSuggest={setSuggestFor}
-                states={states}
               />
             </div>
 
@@ -292,7 +285,6 @@ export function ChamberUtilisationDashboard() {
               loading={tests.loading}
               periodLabel={period.rangeLabel}
               filterLabel={[...filters.productCategories, ...filters.testTypes].join(" · ") || null}
-              states={states}
               now={now}
               onSelect={setSuggestFor}
               onClose={closeSuggestions}
@@ -306,7 +298,6 @@ export function ChamberUtilisationDashboard() {
                 heatRows={model.heatmap.rows}
                 machineTime={machineTime}
                 readings={readings}
-                states={states}
                 chamberUrl={chamberUrl}
                 onClose={closeDrawer}
                 onSelect={setSelection}

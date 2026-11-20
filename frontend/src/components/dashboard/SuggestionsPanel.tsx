@@ -2,10 +2,9 @@
 
 import { useState, type ReactNode } from "react";
 import { format } from "date-fns";
-import { CalendarClock, ChevronDown, Layers, Lightbulb, Loader2, PlayCircle, Power } from "lucide-react";
+import { CalendarClock, ChevronDown, Layers, Lightbulb, Loader2, PlayCircle } from "lucide-react";
 import type { Chamber, PendingTestItem, TestSuggestions } from "@/types/domain";
 import { suggestionCount, type ChamberSuggestions, type SuggestedItem } from "@/lib/suggestions";
-import type { ChamberStatus } from "@/lib/chamberState";
 import { Drawer } from "@/components/ui/Drawer";
 import { formatDateTime, formatDuration, formatWhen } from "@/lib/format";
 
@@ -27,8 +26,6 @@ interface Props {
   periodLabel: string;
   /** The filters narrowing the items, in words; null when none. */
   filterLabel: string | null;
-  /** Running / Idle / Inactive per chamber from its Runtime signal: LG also suggests chambers that are switched off. */
-  states?: Record<string, ChamberStatus>;
   now: number;
   onSelect: (chamberId: string) => void;
   onClose: () => void;
@@ -45,14 +42,10 @@ const STATE_DOT: Record<State, string> = { join: "bg-[#7c3aed]", idle: "bg-[#12a
  * Pending test items LG suggests for each chamber: the ones that can run alongside an identical
  * test already running there (clubbing), and the ones that can start because it is free.
  */
-export function SuggestionsPanel({ chamberId, chambers, nameOf, byChamber, items, data, loading, periodLabel, filterLabel, states, now, onSelect, onClose }: Props) {
+export function SuggestionsPanel({ chamberId, chambers, nameOf, byChamber, items, data, loading, periodLabel, filterLabel, now, onSelect, onClose }: Props) {
   const c = chamberId ? byChamber[chamberId] : undefined;
   const joinable = items.filter((i) => i.suggestions.some((s) => s.fit === "clubbing")).length;
-  const off = (id: string) => states?.[id]?.state === "inactive";
-  const free = chambers.filter((ch) => stateOf(byChamber[ch.id]) === "idle");
-  const freeOff = free.filter((ch) => off(ch.id)).length;
-  // "Chamber 08 (off)" wherever a chamber is named, so nobody plans into a switched-off one unawares.
-  const labelOf = (id: string) => `${nameOf(id)}${off(id) ? " (off)" : ""}`;
+  const free = chambers.filter((ch) => stateOf(byChamber[ch.id]) === "idle").length;
 
   return (
     <Drawer
@@ -97,7 +90,7 @@ export function SuggestionsPanel({ chamberId, chambers, nameOf, byChamber, items
           <dl className="grid grid-cols-3 gap-2">
             <Stat label="Pending items" value={items.length} />
             <Stat label="Clubbing possible" value={joinable} tone="text-[#6d28d9]" />
-            <Stat label="Chambers free now" value={free.length} tone="text-[#007a55]" sub={freeOff ? `${freeOff} switched off` : undefined} />
+            <Stat label="Chambers free now" value={free} tone="text-[#007a55]" />
           </dl>
 
           <div role="group" aria-label="Chambers" className="grid grid-cols-3 gap-1.5 sm:grid-cols-4">
@@ -117,14 +110,7 @@ export function SuggestionsPanel({ chamberId, chambers, nameOf, byChamber, items
                     selected ? "border-brand-500 bg-brand-50 ring-1 ring-brand-500" : "border-line bg-surface hover:border-line-strong hover:bg-surface-2"
                   }`}
                 >
-                  <span className="flex w-full items-center justify-between gap-1">
-                    <span className="truncate text-[12px] font-semibold text-ink">{ch.name}</span>
-                    {off(ch.id) && (
-                      <span role="img" aria-label="Switched off" title="Switched off: its Runtime signal (D20) is 0" className="shrink-0 text-[#62748e]">
-                        <Power size={12} strokeWidth={2.4} aria-hidden />
-                      </span>
-                    )}
-                  </span>
+                  <span className="truncate text-[12px] font-semibold text-ink">{ch.name}</span>
                   <span className="flex w-full items-center justify-between gap-1">
                     <span className="flex min-w-0 items-center gap-1 text-[10.5px] text-ink-3">
                       <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${STATE_DOT[state]}`} />
@@ -139,19 +125,19 @@ export function SuggestionsPanel({ chamberId, chambers, nameOf, byChamber, items
             })}
           </div>
 
-          {chamberId && <ChamberSummary c={c} name={nameOf(chamberId)} off={off(chamberId)} now={now} />}
+          {chamberId && <ChamberSummary c={c} name={nameOf(chamberId)} now={now} />}
 
           {c && c.join.length > 0 && (
             <Section title="Clubbing · runs alongside the running test" count={c.join.length}>
               {c.join.map((e) => (
-                <ItemCard key={e.item.id} entry={e} kind="join" nameOf={labelOf} now={now} />
+                <ItemCard key={e.item.id} entry={e} kind="join" nameOf={nameOf} now={now} />
               ))}
             </Section>
           )}
           {c && c.start.length > 0 && (
             <Section title="Ready to start" count={c.start.length}>
               {c.start.map((e) => (
-                <ItemCard key={e.item.id} entry={e} kind="start" nameOf={labelOf} now={now} />
+                <ItemCard key={e.item.id} entry={e} kind="start" nameOf={nameOf} now={now} />
               ))}
             </Section>
           )}
@@ -161,20 +147,17 @@ export function SuggestionsPanel({ chamberId, chambers, nameOf, byChamber, items
   );
 }
 
-function Stat({ label, value, tone = "text-ink", sub }: { label: string; value: number; tone?: string; sub?: string }) {
+function Stat({ label, value, tone = "text-ink" }: { label: string; value: number; tone?: string }) {
   return (
     <div className="rounded-lg border border-line bg-surface-2 px-3 py-2">
       <dt className="truncate text-[11px] text-ink-3">{label}</dt>
-      <dd className="flex items-baseline gap-1.5">
-        <span className={`tabular text-xl font-bold leading-tight ${tone}`}>{value}</span>
-        {sub && <span className="truncate text-[10.5px] text-ink-3">{sub}</span>}
-      </dd>
+      <dd className={`tabular text-xl font-bold leading-tight ${tone}`}>{value}</dd>
     </div>
   );
 }
 
 /** What the selected chamber can take, in one sentence or two. */
-function ChamberSummary({ c, name, off, now }: { c: ChamberSuggestions | undefined; name: string; off: boolean; now: number }) {
+function ChamberSummary({ c, name, now }: { c: ChamberSuggestions | undefined; name: string; now: number }) {
   const state = stateOf(c);
   const running = c?.running[0];
   const look = {
@@ -220,12 +203,6 @@ function ChamberSummary({ c, name, off, now }: { c: ChamberSuggestions | undefin
           </p>
         )}
         {state === "none" && <p>LG suggests no pending item for this chamber.</p>}
-        {off && (
-          <p className="mt-1.5 flex items-center gap-1.5 font-medium text-[#45556c]">
-            <Power size={13} aria-hidden className="shrink-0" />
-            Switched off right now (Runtime signal 0){n > 0 ? ": it needs switching on before a test goes in." : "."}
-          </p>
-        )}
       </div>
     </div>
   );

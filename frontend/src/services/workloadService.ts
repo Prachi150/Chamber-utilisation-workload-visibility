@@ -43,13 +43,13 @@ export async function fetchMachineTime(
   }
 }
 
-/** Each chamber's latest temperature, humidity and Runtime signal. Failures other than sign-in become a note. */
+/** Each chamber's latest temperature and humidity. Failures other than sign-in become a note. */
 export async function fetchReadings(options: { signal?: AbortSignal } = {}): Promise<LiveReadings | undefined> {
   try {
     return await getDataSource().getReadings?.(options);
   } catch (e) {
     if (e instanceof AuthRequiredError || (e instanceof DOMException && e.name === "AbortError")) throw e;
-    return { byChamber: {}, note: `Chamber status, temperature and humidity could not be loaded: ${e instanceof Error ? e.message : String(e)}` };
+    return { byChamber: {}, note: `Temperature and humidity could not be loaded: ${e instanceof Error ? e.message : String(e)}` };
   }
 }
 

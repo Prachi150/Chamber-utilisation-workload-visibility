@@ -7,14 +7,8 @@ import { fetchLatestReadings, fetchRunDownTime, fetchTestLogs, fetchTestPlans } 
 import { signIn, takeSsoFromUrl } from "./auth";
 import { keepRunDown, keptRunDown, runDownPieces } from "./runDownStore";
 
-/** Set and actual temperature and humidity, as on LG's Overview cards, and the Runtime signal (1 running, 0 switched off). */
-const READING_SENSORS = [
-  CHAMBER_SENSORS.setTemperature,
-  CHAMBER_SENSORS.actualTemperature,
-  CHAMBER_SENSORS.setHumidity,
-  CHAMBER_SENSORS.actualHumidity,
-  CHAMBER_SENSORS.runtime,
-];
+/** Set and actual temperature and humidity, as on LG's Overview cards. */
+const READING_SENSORS = [CHAMBER_SENSORS.setTemperature, CHAMBER_SENSORS.actualTemperature, CHAMBER_SENSORS.setHumidity, CHAMBER_SENSORS.actualHumidity];
 
 /** Runtime/downtime requests in flight at once. IOsense computes each on request and is LG's production server. */
 const RUN_DOWN_AT_ONCE = 2;
@@ -83,7 +77,7 @@ export const iosenseLiveSource: ChamberDataSource = {
       byChamber[CHAMBERS[i].devID] = r.status === "fulfilled" ? toReadings(r.value) : null;
       if (r.status === "rejected") failed.push(CHAMBERS[i].name);
     });
-    return { byChamber, note: failed.length ? `Chamber status, temperature and humidity could not be loaded for ${failed.join(", ")}.` : undefined } satisfies LiveReadings;
+    return { byChamber, note: failed.length ? `Temperature and humidity could not be loaded for ${failed.join(", ")}.` : undefined } satisfies LiveReadings;
   },
   async getSuggestions(window, options) {
     const now = options?.asOf ?? Date.now();

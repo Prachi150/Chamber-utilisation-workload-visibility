@@ -45,7 +45,7 @@ const epoch = (v: unknown) => {
 /** One sensor's latest reading from deviceData/lastDP: {time, value} or [] when it has none. */
 export type RawReading = { time?: string; value?: unknown } | unknown[] | null | undefined;
 
-/** Set and actual temperature and humidity (D0–D3) and when the newest was taken, and the Runtime signal (D20). */
+/** Set and actual temperature and humidity (D0–D3), and when the newest of them was taken. */
 export function toReadings(raw: Record<string, RawReading>): ChamberReadings {
   const point = (sensor: string) => {
     const r = raw[sensor];
@@ -53,16 +53,12 @@ export function toReadings(raw: Record<string, RawReading>): ChamberReadings {
   };
   const [setTemp, actualTemp, setHumidity, actualHumidity] = ["D0", "D1", "D2", "D3"].map(point);
   const times = [setTemp, actualTemp, setHumidity, actualHumidity].map((p) => p.at).filter((t): t is number => t != null);
-  // 1 while the chamber runs, 0 when it is switched off.
-  const runtime = point("D20");
   return {
     setTemp: setTemp.value,
     actualTemp: actualTemp.value,
     setHumidity: setHumidity.value,
     actualHumidity: actualHumidity.value,
     at: times.length ? Math.max(...times) : null,
-    running: runtime.value == null ? null : runtime.value > 0,
-    runningAt: runtime.at,
   };
 }
 

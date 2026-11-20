@@ -1,5 +1,4 @@
 import type { WorkloadRowStatus } from "@/lib/utilisation/aggregate";
-import type { ChamberState } from "@/lib/chamberState";
 
 /* ---------------------------- Status chips ---------------------------- */
 
@@ -16,25 +15,6 @@ const STATUS_STYLE: Record<WorkloadRowStatus, { label: string; chip: string; dot
 
 export function StatusChip({ status }: { status: WorkloadRowStatus }) {
   const s = STATUS_STYLE[status];
-  return (
-    <span className={`inline-flex h-5 items-center gap-1.5 whitespace-nowrap rounded-full px-2 text-[11px] font-medium ring-1 ring-inset ${s.chip}`}>
-      <span aria-hidden className={`size-1.5 rounded-full ${s.dot}`} />
-      {s.label}
-    </span>
-  );
-}
-
-/* ----------------------------- Chamber status ----------------------------- */
-
-/** Running / Idle / Inactive from the Runtime signal (D20), in the KPI cards' colours. */
-export const CHAMBER_STATE: Record<ChamberState, { label: string; meaning: string; dot: string; chip: string }> = {
-  running: { label: "Running", meaning: "switched on, test running", dot: "bg-[#3b7ddd]", chip: "bg-[#eff6ff] text-[#1447e6] ring-[#bedbff]" },
-  idle: { label: "Idle", meaning: "switched on, no test running", dot: "bg-[#12a37a]", chip: "bg-[#ecfdf5] text-[#007a55] ring-[#a4f4cf]" },
-  inactive: { label: "Inactive", meaning: "switched off", dot: "bg-[#90a1b9]", chip: "bg-[#f1f5f9] text-[#45556c] ring-[#cad5e2]" },
-};
-
-export function ChamberStateChip({ state }: { state: ChamberState }) {
-  const s = CHAMBER_STATE[state];
   return (
     <span className={`inline-flex h-5 items-center gap-1.5 whitespace-nowrap rounded-full px-2 text-[11px] font-medium ring-1 ring-inset ${s.chip}`}>
       <span aria-hidden className={`size-1.5 rounded-full ${s.dot}`} />

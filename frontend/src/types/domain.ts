@@ -126,10 +126,6 @@ export interface ChamberReadings {
   setHumidity: number | null;
   /** When the newest of these readings was taken; old when the controller stopped reporting. */
   at: EpochMs | null;
-  /** The Runtime signal (D20): true = switched on and running, false = switched off; null when it has none. */
-  running: boolean | null;
-  /** When the Runtime signal was last reported. */
-  runningAt: EpochMs | null;
 }
 
 export interface LiveReadings {

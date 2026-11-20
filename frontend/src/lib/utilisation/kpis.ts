@@ -1,48 +1,36 @@
 import type { TestRun } from "@/types/domain";
-import type { ChamberStatus } from "@/lib/chamberState";
 import type { ChamberRow, WorkloadFilters } from "./aggregate";
 import { occupancySegments } from "./intervals";
 import type { Range } from "./periods";
 
 /**
- * The headline KPIs. Utilisation describes the whole range. Active is a snapshot of the tests
- * running – right now, or, for a range wholly in the past or future, its nearest moment (the last
- * minute of a past range, the first of a future one), so it never reads as "nothing running" just
- * because the range is over.
+ * The headline KPIs. Utilisation and Inactive describe the whole range; Active and Idle are a
+ * snapshot – right now, or, for a range wholly in the past or future, its nearest moment (the
+ * last minute of a past range, the first of a future one), so they never read as "nothing running"
+ * just because the range is over.
  *
- * Idle and Inactive describe the chambers themselves, right now, from each one's Runtime signal
- * (D20): idle = switched on with no test running, inactive = switched off. There is no such
- * signal for another moment, so for a range that does not include today they are not given.
- *
- * Cancelled tests never count. A test in Downtime still holds its chamber, so it is active.
+ * Cancelled tests never count: a chamber whose only test was cancelled was not used.
+ * A test in Downtime still holds its chamber, so it is active and its chamber is not idle.
  */
 export interface KpiFigures {
   /** Occupied ÷ available hours over the range, chambers in scope; null without data. */
   utilisation: number | null;
-  /** The moment Active describes. */
+  /** The moment Active and Idle describe. */
   at: number;
   /** True when `at` is now (the range includes today). */
   live: boolean;
   /** Tests holding a chamber at `at`: In Progress or in Downtime. */
   activeTestIds: string[];
-  /** "ready": Idle and Inactive are counted; "loading": the Runtime signals are on their way; "past": the range is not now. */
-  machine: "ready" | "loading" | "past";
-  /** Chambers switched on with no test running (empty unless `machine` is "ready"). */
+  /** Chambers with tests booked in the range but none running at `at`. */
   idleChamberIds: string[];
-  /** Chambers switched off (empty unless `machine` is "ready"). */
+  /** Chambers with nothing booked in the range. */
   inactiveChamberIds: string[];
 }
 
 /** A KPI card picked to narrow the dashboard to what it counts. */
 export type KpiFocus = "active" | "idle" | "inactive";
 
-export function kpiFigures(
-  rows: ChamberRow[],
-  utilisation: number | null,
-  range: Range,
-  now: number,
-  states: Record<string, ChamberStatus> | undefined,
-): KpiFigures {
+export function kpiFigures(rows: ChamberRow[], utilisation: number | null, range: Range, now: number): KpiFigures {
   const at = Math.min(Math.max(now, range.start), range.end - 1);
   const live = at === now;
   // Now, LG's own status says what is running; at another moment, whether the test held the chamber then.
@@ -50,17 +38,15 @@ export function kpiFigures(
     live ? t.status === "running" || t.status === "downtime" : occupancySegments(t, now).some((s) => s.start <= at && at < s.end);
 
   const measured = rows.filter((r) => r.stats.hasData);
-  const active = measured.flatMap((r) => r.stats.tests.filter((t) => t.status !== "cancelled" && holds(t)));
-  const machine = !live ? "past" : states ? "ready" : "loading";
-  const inState = (state: ChamberStatus["state"]) => (machine === "ready" ? rows.filter((r) => states?.[r.chamber.id]?.state === state).map((r) => r.chamber.id) : []);
+  const booked = (r: ChamberRow) => r.stats.tests.filter((t) => t.status !== "cancelled");
+  const active = measured.flatMap((r) => booked(r).filter(holds));
   return {
     utilisation,
     at,
     live,
     activeTestIds: active.map((t) => t.id),
-    machine,
-    idleChamberIds: inState("idle"),
-    inactiveChamberIds: inState("inactive"),
+    idleChamberIds: measured.filter((r) => booked(r).length > 0 && !booked(r).some(holds)).map((r) => r.chamber.id),
+    inactiveChamberIds: measured.filter((r) => booked(r).length === 0).map((r) => r.chamber.id),
   };
 }
 
