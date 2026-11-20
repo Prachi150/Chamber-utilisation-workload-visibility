@@ -311,22 +311,27 @@ describe("IOsense latest readings (deviceData/lastDP)", () => {
       D2: { time: "2026-10-31T06:20:00.000Z", value: "85" },
       D3: [],
     });
-    expect(r).toEqual({ setTemp: 85, actualTemp: 84.6, setHumidity: 85, actualHumidity: null, at: Date.parse("2026-10-31T06:25:04.057Z") });
-    expect(toReadings({})).toEqual({ setTemp: null, actualTemp: null, setHumidity: null, actualHumidity: null, at: null });
+    expect(r).toEqual({ setTemp: 85, actualTemp: 84.6, setHumidity: 85, actualHumidity: null, at: Date.parse("2026-10-31T06:25:04.057Z"), running: null, runningAt: null });
+    expect(toReadings({})).toEqual({ setTemp: null, actualTemp: null, setHumidity: null, actualHumidity: null, at: null, running: null, runningAt: null });
+    // The Runtime signal: 1 running, 0 switched off.
+    expect(toReadings({ D20: { time: "2026-11-20T08:00:00.000Z", value: "1" } })).toMatchObject({ running: true, runningAt: Date.parse("2026-11-20T08:00:00.000Z"), at: null });
+    expect(toReadings({ D20: { time: "2026-11-20T08:00:00.000Z", value: "0" } }).running).toBe(false);
   });
 
-  it("asks each chamber for D0–D3 only; a chamber that fails is named", async () => {
+  it("asks each chamber for D0–D3 and the Runtime signal D20 only; a chamber that fails is named", async () => {
     const calls = stubIOsense({ fail: ["LGPLC_M1"] });
     const r = await iosenseLiveSource.getReadings!();
     expect(calls).toHaveLength(12);
     for (const c of calls) {
       expect(c.url).toBe("http://10.102.120.46:3002/api/account/deviceData/lastDP");
-      expect(c.body).toEqual({ devID: expect.any(String), sensors: ["D0", "D1", "D2", "D3"] });
+      expect(c.body).toEqual({ devID: expect.any(String), sensors: ["D0", "D1", "D2", "D3", "D20"] });
     }
-    expect(r.byChamber.LGPLC_J1).toEqual({ setTemp: 85, actualTemp: 85, setHumidity: 85, actualHumidity: 85, at: Date.parse(READINGS_AT) });
-    expect(r.byChamber.LGPLC_L1).toMatchObject({ actualTemp: null, at: null });
+    expect(r.byChamber.LGPLC_J1).toEqual({ setTemp: 85, actualTemp: 85, setHumidity: 85, actualHumidity: 85, at: Date.parse(READINGS_AT), running: true, runningAt: Date.parse(READINGS_AT) });
+    // Chamber 11 reports no climate but is switched on; Chamber 08 is switched off.
+    expect(r.byChamber.LGPLC_L1).toMatchObject({ actualTemp: null, at: null, running: true });
+    expect(r.byChamber.LGPLC_N1).toMatchObject({ running: false });
     expect(r.byChamber.LGPLC_M1).toBeNull();
-    expect(r.note).toBe("Temperature and humidity could not be loaded for Chamber 09.");
+    expect(r.note).toBe("Chamber status, temperature and humidity could not be loaded for Chamber 09.");
   });
 });
 

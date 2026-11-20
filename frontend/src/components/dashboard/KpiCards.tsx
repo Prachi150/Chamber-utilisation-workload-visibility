@@ -25,9 +25,12 @@ interface Props {
  */
 export function KpiCards({ figures, focus, onFocus, onShowTimeline }: Props) {
   const { activeTestIds: active, idleChamberIds: idle, inactiveChamberIds: inactive } = figures;
-  // Active and Idle are a snapshot: now, or the nearest moment of a range in the past or future.
+  // Active is a snapshot: now, or the nearest moment of a range in the past or future.
   const when = figures.live ? "now" : `on ${format(figures.at, "d MMM")}`;
   const pick = (k: KpiFocus) => () => onFocus(focus === k ? null : k);
+  // Idle and Inactive come from each chamber's live Runtime signal (D20): now only.
+  const machine = (ids: string[]) => (figures.machine === "ready" ? count(ids.length) : figures.machine === "loading" ? "…" : "—");
+  const notNow = figures.machine === "past" ? "Chamber status is live: pick a period that includes today" : undefined;
 
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4" data-testid="kpis">
@@ -54,10 +57,10 @@ export function KpiCards({ figures, focus, onFocus, onShowTimeline }: Props) {
         icon={<CircleCheckBig size={22} />}
         tint="bg-[#ecfdf5] text-[#007a55]"
         label="Total Idle Chambers"
-        value={count(idle.length)}
-        note={figures.live ? undefined : when}
+        value={machine(idle)}
         on={focus === "idle"}
-        hint={focus === "idle" ? "Show everything again" : `Show only the chambers with nothing running ${when}`}
+        hint={focus === "idle" ? "Show everything again" : "Show only the chambers switched on with no test running"}
+        disabledHint={notNow}
         onClick={pick("idle")}
         disabled={idle.length === 0}
       />
@@ -65,9 +68,10 @@ export function KpiCards({ figures, focus, onFocus, onShowTimeline }: Props) {
         icon={<CircleX size={22} />}
         tint="bg-[#f1f5f9] text-[#45556c]"
         label="Total Inactive Chambers"
-        value={count(inactive.length)}
+        value={machine(inactive)}
         on={focus === "inactive"}
-        hint={focus === "inactive" ? "Show everything again" : "Show only the chambers with nothing booked in the range"}
+        hint={focus === "inactive" ? "Show everything again" : "Show only the chambers switched off"}
+        disabledHint={notNow}
         onClick={pick("inactive")}
         disabled={inactive.length === 0}
       />
@@ -84,20 +88,22 @@ interface KpiProps {
   note?: string;
   /** What a click does, shown on hover. */
   hint: string;
+  /** Why the tile cannot be clicked, shown on hover. */
+  disabledHint?: string;
   onClick: () => void;
   /** This tile's filter is applied (a toggle); undefined for tiles that only navigate. */
   on?: boolean;
   disabled?: boolean;
 }
 
-function Kpi({ icon, tint, label, value, note, hint, onClick, on, disabled }: KpiProps) {
+function Kpi({ icon, tint, label, value, note, hint, disabledHint, onClick, on, disabled }: KpiProps) {
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={disabled}
       aria-pressed={on}
-      title={disabled ? undefined : hint}
+      title={disabled ? disabledHint : hint}
       className={`group relative flex items-center gap-4 rounded-2xl border bg-surface p-4 text-left shadow-card outline-none transition focus-visible:ring-2 focus-visible:ring-brand-500/40 enabled:cursor-pointer enabled:hover:border-line-strong enabled:hover:shadow-md ${
         on ? "border-brand-500 ring-1 ring-brand-500 enabled:hover:border-brand-500" : "border-line/80"
       }`}

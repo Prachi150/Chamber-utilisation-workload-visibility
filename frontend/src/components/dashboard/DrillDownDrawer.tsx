@@ -10,7 +10,8 @@ import { formatDateTime, formatDaysHours, formatDuration, formatHours, formatPct
 import { Drawer } from "@/components/ui/Drawer";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Paginator } from "@/components/ui/Paginator";
-import { heatBin, StatusChip, Swatch } from "./visuals";
+import { ChamberStateChip, heatBin, StatusChip, Swatch } from "./visuals";
+import { loggedTests, type ChamberStatus } from "@/lib/chamberState";
 
 /** A chamber's own page in IOsense, when dashboard-config.json says where chamber pages are. */
 export type ChamberLink = (chamberId: string) => string | null;
@@ -29,12 +30,14 @@ interface Props {
   machineTime?: MachineTime;
   /** Each chamber's latest temperature and humidity. */
   readings?: LiveReadings;
+  /** Running / Idle / Inactive per chamber, from its Runtime signal. */
+  states?: Record<string, ChamberStatus>;
   chamberUrl?: ChamberLink;
   onClose: () => void;
   onSelect: (s: DrillSelection) => void;
 }
 
-export function DrillDownDrawer({ selection, engine, period, heatRows, machineTime, readings, chamberUrl, onClose, onSelect }: Props) {
+export function DrillDownDrawer({ selection, engine, period, heatRows, machineTime, readings, states, chamberUrl, onClose, onSelect }: Props) {
   if (!selection) return null;
   // "Open Chamber 09 ↗" – only when chamber pages are configured.
   const handOff = (chamberId: string | undefined) => {
@@ -67,6 +70,9 @@ export function DrillDownDrawer({ selection, engine, period, heatRows, machineTi
   const { historyFrom, planningHorizon } = engine.dataset.coverage;
   const coversNow = historyFrom <= engine.now && engine.now < planningHorizon;
   const reading = readings?.byChamber[chamber.id];
+  // The chamber's own Runtime signal says whether it runs; LG's logs say which tests are in it.
+  const status = states?.[chamber.id];
+  const running = status?.tests.map((t) => t.testName) ?? [];
 
   return (
     <Drawer
@@ -83,7 +89,24 @@ export function DrillDownDrawer({ selection, engine, period, heatRows, machineTi
               {chamber.model && <Field label="Type" value={chamber.model} />}
               {chamber.volumeM3 != null && <Field label="Volume" value={`${chamber.volumeM3} m³`} />}
               {chamber.supportedTestTypes && <Field label="Supported tests" value={chamber.supportedTestTypes.join(", ")} wide />}
-              {coversNow && (
+              {status ? (
+                <Field
+                  label="Status"
+                  value={
+                    <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                      <ChamberStateChip state={status.state} />
+                      <span>
+                        {status.state === "idle"
+                          ? "Switched on, no test running"
+                          : status.state === "inactive"
+                            ? `Switched off${running.length ? `, though the log has ${loggedTests(status)}` : ""}`
+                            : running.join(", ")}
+                      </span>
+                    </span>
+                  }
+                  wide
+                />
+              ) : coversNow && (
                 <Field
                   label="Status"
                   value={

@@ -198,8 +198,16 @@ const READINGS: Record<string, { set: [number, number]; actual: [number, number]
   // The widest values seen on LG's cards, 8 days old.
   LGPLC_G1: { set: [-25, 0], actual: [-25, 100], time: "2026-10-23T04:13:00.000Z" },
 };
+/**
+ * The Runtime signal (D20): 1 while a chamber runs, 0 when it is switched off. Chamber 08 (no tests)
+ * and Chamber 05 (its THB Test in Downtime) are switched off; Chamber 11, with nothing running, is
+ * switched on – idle. The rest run their tests.
+ */
+export const SWITCHED_OFF = ["LGPLC_N1", "LGPLC_H1"];
 export function latestReadings(body: { devID: string; sensors: string[] }) {
   const r = body.devID in READINGS ? READINGS[body.devID] : { set: [40, 60] as [number, number], actual: [39.8, 59.5] as [number, number], time: READINGS_AT };
   const value: Record<string, string> = r ? { D0: String(r.set[0]), D1: String(r.actual[0]), D2: String(r.set[1]), D3: String(r.actual[1]) } : {};
-  return { devID: body.devID, data: Object.fromEntries(body.sensors.map((d) => [d, r && value[d] != null ? { time: r.time, value: value[d] } : []])) };
+  const point = (d: string) =>
+    d === "D20" ? { time: READINGS_AT, value: SWITCHED_OFF.includes(body.devID) ? "0" : "1" } : r && value[d] != null ? { time: r.time, value: value[d] } : [];
+  return { devID: body.devID, data: Object.fromEntries(body.sensors.map((d) => [d, point(d)])) };
 }
