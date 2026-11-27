@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { format } from "date-fns";
-import { CalendarClock, ChevronDown, Layers, Lightbulb, Loader2, PlayCircle } from "lucide-react";
+import { CalendarClock, ChevronDown, Layers, Lightbulb, ListFilter, Loader2, PlayCircle, X } from "lucide-react";
 import type { Chamber, PendingTestItem, TestSuggestions } from "@/types/domain";
 import { suggestionCount, type ChamberSuggestions, type SuggestedItem } from "@/lib/suggestions";
 import { Drawer } from "@/components/ui/Drawer";
@@ -46,11 +46,29 @@ export function SuggestionsPanel({ chamberId, chambers, nameOf, byChamber, items
   const c = chamberId ? byChamber[chamberId] : undefined;
   const joinable = items.filter((i) => i.suggestions.some((s) => s.fit === "clubbing")).length;
   const free = chambers.filter((ch) => stateOf(byChamber[ch.id]) === "idle").length;
+  // A figure picked narrows the chamber tiles to what it counts, one at a time, like the KPI cards.
+  const [focus, setFocus] = useState<Focus | null>(null);
+  const fits = (id: string, f: Focus | null) =>
+    f === "pending" ? suggestionCount(byChamber[id]) > 0 : f === "club" ? stateOf(byChamber[id]) === "join" : f === "free" ? stateOf(byChamber[id]) === "idle" : true;
+  const shown = chambers.filter((ch) => fits(ch.id, focus));
+  const pick = (f: Focus) => {
+    const next = focus === f ? null : f;
+    setFocus(next);
+    // Keep the selected chamber when it still shows; else go to the first one that does.
+    if (chamberId && !fits(chamberId, next)) {
+      const first = chambers.find((ch) => fits(ch.id, next));
+      if (first) onSelect(first.id);
+    }
+  };
+  const close = () => {
+    setFocus(null);
+    onClose();
+  };
 
   return (
     <Drawer
       open={chamberId != null}
-      onClose={onClose}
+      onClose={close}
       label="Suggested tests"
       width="max-w-[560px]"
       title={
@@ -87,14 +105,14 @@ export function SuggestionsPanel({ chamberId, chambers, nameOf, byChamber, items
         <Empty filtered={filterLabel != null} note={data.note} />
       ) : (
         <div className="space-y-5">
-          <dl className="grid grid-cols-3 gap-2">
-            <Stat label="Pending items" value={items.length} />
-            <Stat label="Clubbing possible" value={joinable} tone="text-[#6d28d9]" />
-            <Stat label="Chambers free now" value={free} tone="text-[#007a55]" />
-          </dl>
+          <div className="grid grid-cols-3 gap-2">
+            <Stat label="Pending items" value={items.length} on={focus === "pending"} hint="Show only the chambers with suggestions" onClick={() => pick("pending")} />
+            <Stat label="Clubbing possible" value={joinable} tone="text-[#6d28d9]" on={focus === "club"} hint="Show only the chambers where an item can run alongside the running test" onClick={() => pick("club")} />
+            <Stat label="Chambers free now" value={free} tone="text-[#007a55]" on={focus === "free"} hint="Show only the chambers free now" onClick={() => pick("free")} />
+          </div>
 
           <div role="group" aria-label="Chambers" className="grid grid-cols-3 gap-1.5 sm:grid-cols-4">
-            {chambers.map((ch) => {
+            {shown.map((ch) => {
               const cs = byChamber[ch.id];
               const state = stateOf(cs);
               const n = suggestionCount(cs);
@@ -147,12 +165,29 @@ export function SuggestionsPanel({ chamberId, chambers, nameOf, byChamber, items
   );
 }
 
-function Stat({ label, value, tone = "text-ink" }: { label: string; value: number; tone?: string }) {
+type Focus = "pending" | "club" | "free";
+
+/** A figure that narrows the chamber tiles when clicked; clicking it again shows them all. */
+function Stat({ label, value, tone = "text-ink", on, hint, onClick }: { label: string; value: number; tone?: string; on: boolean; hint: string; onClick: () => void }) {
   return (
-    <div className="rounded-lg border border-line bg-surface-2 px-3 py-2">
-      <dt className="truncate text-[11px] text-ink-3">{label}</dt>
-      <dd className={`tabular text-xl font-bold leading-tight ${tone}`}>{value}</dd>
-    </div>
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onClick}
+      disabled={value === 0}
+      title={value === 0 ? undefined : on ? "Show all chambers again" : hint}
+      className={`group relative rounded-lg border px-3 py-2 text-left outline-none transition focus-visible:ring-2 focus-visible:ring-brand-500/40 enabled:cursor-pointer ${
+        on ? "border-brand-500 bg-brand-50 ring-1 ring-brand-500" : "border-line bg-surface-2 enabled:hover:border-line-strong enabled:hover:bg-surface"
+      }`}
+    >
+      <span className="block truncate pr-4 text-[11px] text-ink-3">{label}</span>
+      <span className={`tabular block text-xl font-bold leading-tight ${tone}`}>{value}</span>
+      {value > 0 && (
+        <span aria-hidden className={`absolute right-2 top-2 transition ${on ? "text-brand-600" : "text-[#90a1b9] opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"}`}>
+          {on ? <X size={13} /> : <ListFilter size={13} />}
+        </span>
+      )}
+    </button>
   );
 }
 

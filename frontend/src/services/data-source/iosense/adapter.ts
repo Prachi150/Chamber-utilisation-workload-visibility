@@ -87,13 +87,14 @@ export function toTestRun(raw: RawTestLog, now: number): TestRun | null {
   const plannedEnd = plannedHours != null && plannedHours > 0 ? start + plannedHours * HOUR : end;
 
   // Stored "Completed" and "Cancelled" are final. "Downtime" holds while the test is still on;
-  // otherwise the dates decide, as on LG's own pages.
+  // otherwise the dates decide, as on LG's own pages. Any wording with "cancel" ("Canceled",
+  // "Test Cancelled") counts as cancelled, so a cancelled test is never taken for a finished one.
   const stored = str(raw.status).toLowerCase();
   let status: TestStatus;
   if (stored === "completed") status = "completed";
-  else if (stored === "cancelled" || stored === "canceled") status = "cancelled";
+  else if (stored.includes("cancel")) status = "cancelled";
   else if (end <= now) status = "completed";
-  else if (stored === "downtime" && start <= now) status = "downtime";
+  else if (/^down ?time/.test(stored) && start <= now) status = "downtime";
   else if (start <= now) status = "running";
   else status = "planned";
 

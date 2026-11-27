@@ -405,6 +405,33 @@ test("the bulb by a chamber shows the pending test items LG suggests for it; the
   expect(errors).toEqual([]);
 });
 
+test("the suggestion figures narrow the chamber tiles, one at a time, like the KPI cards", async ({ page }) => {
+  await replayIOsense(page);
+  await openSignedIn(page, `${NOW}&range=currentMonth`);
+  await page.getByTestId("suggest-LGPLC_J1").click(); // Chamber 01: clubbing
+  const panel = page.getByRole("dialog", { name: "Suggested tests" });
+  const tiles = panel.locator('[data-testid^="suggest-tile-"]');
+  await expect(tiles).toHaveCount(12);
+  const stat = (name: string) => panel.getByRole("button", { name: new RegExp(`^${name}`) });
+
+  // Free now: Chambers 08 and 11 run nothing; the selection moves to the first of them.
+  await stat("Chambers free now").click();
+  await expect(stat("Chambers free now")).toHaveAttribute("aria-pressed", "true");
+  await expect(tiles).toHaveCount(2);
+  await expect(page.getByTestId("suggest-tile-LGPLC_N1")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("suggest-summary")).toContainText("Chamber 08");
+
+  // Clubbing takes over: only chambers running a test an item can join.
+  await stat("Clubbing possible").click();
+  await expect(stat("Chambers free now")).toHaveAttribute("aria-pressed", "false");
+  for (const t of await tiles.all()) await expect(t).toContainText("can club");
+  await expect(page.getByTestId("suggest-tile-LGPLC_N1")).toHaveCount(0);
+
+  // Clicking it again shows every chamber.
+  await stat("Clubbing possible").click();
+  await expect(tiles).toHaveCount(12);
+});
+
 test("a big range loads only the dates on screen", async ({ page }) => {
   const { calls } = await replayIOsense(page);
   await openSignedIn(page, `${NOW}&range=previous3Months`);

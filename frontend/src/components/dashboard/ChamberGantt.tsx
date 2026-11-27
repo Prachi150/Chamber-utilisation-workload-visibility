@@ -50,13 +50,13 @@ const TOGGLE_H = 26;
 /** The temperature/humidity line under the runtime line. */
 const READINGS_H = 18;
 
-/** Bar palette per LG status, in RTMS colours: not started graphite, in progress blue, downtime amber, cancelled red, completed emerald. */
+/** Bar palette per LG status: not started graphite, in progress yellow, downtime orange, cancelled red, completed emerald. */
 const BAR: Record<TestRun["status"] | "downtime", { bar: string; accent: string; text: string; label: string }> = {
   planned: { bar: "bg-white ring-[#cad5e2]", accent: "bg-[#7b8494]", text: "text-[#45556c]", label: "Not Started" },
-  running: { bar: "bg-[#eff6ff] ring-[#bedbff]", accent: "bg-[#3b7ddd]", text: "text-[#1447e6]", label: "In Progress" },
+  running: { bar: "bg-[#fefce8] ring-[#fde047]", accent: "bg-[#eab308]", text: "text-[#854d0e]", label: "In Progress" },
   cancelled: { bar: "bg-[#fef2f2] ring-[#ffc9c9]", accent: "bg-[#dc2626]", text: "text-[#c10007]", label: "Cancelled" },
   completed: { bar: "bg-[#ecfdf5] ring-[#a4f4cf]", accent: "bg-[#12a37a]", text: "text-[#007a55]", label: "Completed" },
-  downtime: { bar: "bg-[#fffbeb] ring-[#fee685]", accent: "bg-[#e59a12]", text: "text-[#973c00]", label: "Downtime" },
+  downtime: { bar: "bg-[#fff7ed] ring-[#fed7aa]", accent: "bg-[#ea580c]", text: "text-[#c2410c]", label: "Downtime" },
 };
 
 type BarItem =
@@ -402,7 +402,7 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
                             className={`absolute flex items-center overflow-hidden text-left text-[12px] font-semibold shadow-[0_1px_2px_rgb(15_23_42/0.06)] ring-1 ring-inset outline-none transition-[filter] hover:brightness-95 focus-visible:ring-2 focus-visible:ring-brand-500/40 ${radius} ${style.bar} ${style.text}`}
                             style={{ left, width: w, top, height: BAR_H }}
                           >
-                            {progressPx > 0 && <span aria-hidden className="absolute inset-y-0 left-0 bg-[#dbeafe]" style={{ width: progressPx }} />}
+                            {progressPx > 0 && <span aria-hidden className="absolute inset-y-0 left-0 bg-[#fef08a]" style={{ width: progressPx }} />}
                             {!clippedL && <span aria-hidden className={`absolute inset-y-0 left-0 w-[3px] ${style.accent}`} />}
                             {w > 44 && <span className="relative truncate pl-3 pr-2">{t.testName}</span>}
                           </button>

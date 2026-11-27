@@ -24,6 +24,10 @@ const row = (over: Partial<RawTestLog>): RawTestLog => ({
 });
 
 describe("IOsense test log → TestRun", () => {
+  it("takes any wording with 'cancel' as Cancelled, however LG spells it", () => {
+    for (const s of ["Cancelled", "Canceled", "CANCELLED ", "Cancel", "Test Cancelled"]) expect(toTestRun(row({ status: s }), NOW)!.status).toBe("cancelled");
+  });
+
   it("trusts 'Completed'", () => {
     const t = toTestRun(row({ status: "Completed" }), NOW)!;
     expect(t.status).toBe("completed");
