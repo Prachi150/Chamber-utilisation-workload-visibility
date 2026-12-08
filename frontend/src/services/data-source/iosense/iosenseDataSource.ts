@@ -2,8 +2,8 @@ import type { ChamberReadings, LiveReadings, MachineTime, MachineTimeFigures, Te
 import type { ChamberDataSource } from "../types";
 import { AuthRequiredError } from "../errors";
 import { CHAMBER_SENSORS, CHAMBERS, chamberPageUrl, IOSENSE, PLAN_CATEGORIES } from "./config";
-import { toChamber, toPendingItems, toReadings, toTestRuns, type RawTestLog, type RawTestPlan } from "./adapter";
-import { fetchLatestReadings, fetchRunDownTime, fetchTestLogs, fetchTestPlans } from "./source";
+import { toChamber, toPendingItems, toReadings, toResultReport, toTestRuns, type RawTestLog, type RawTestPlan } from "./adapter";
+import { fetchLatestReadings, fetchResultPlanRows, fetchRunDownTime, fetchTestLogs, fetchTestPlans } from "./source";
 import { signIn, takeSsoFromUrl } from "./auth";
 import { keepRunDown, keptRunDown, runDownPieces } from "./runDownStore";
 
@@ -78,6 +78,9 @@ export const iosenseLiveSource: ChamberDataSource = {
       if (r.status === "rejected") failed.push(CHAMBERS[i].name);
     });
     return { byChamber, note: failed.length ? `Temperature and humidity could not be loaded for ${failed.join(", ")}.` : undefined } satisfies LiveReadings;
+  },
+  async getResultReport(planId, options) {
+    return toResultReport(await fetchResultPlanRows(planId, options?.signal), planId);
   },
   async getSuggestions(window, options) {
     const now = options?.asOf ?? Date.now();

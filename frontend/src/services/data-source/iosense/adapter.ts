@@ -1,5 +1,5 @@
-import type { Chamber, ChamberReadings, ChamberSuggestion, PendingTestItem, SuggestionFit, TestRun, TestStatus } from "@/types/domain";
-import type { ChamberDevice } from "./config";
+import type { Chamber, ChamberReadings, ChamberSuggestion, PendingTestItem, ResultReport, SuggestionFit, TestRun, TestStatus } from "@/types/domain";
+import { RESULT_PLAN, type ChamberDevice } from "./config";
 
 /** A row of PUT /api/account/LGEC/testLogs/{page}/{limit}, as returned by IOsense. */
 export interface RawTestLog {
@@ -238,4 +238,27 @@ export function toPendingItems(plans: RawTestPlan[], chamberIds: ReadonlySet<str
     }
   }
   return items;
+}
+
+/** A row of an IOsense table device (table/getRows3 with rawData). */
+export interface RawTableRow {
+  _id?: string;
+  devID?: string;
+  data?: Record<string, unknown> | null;
+  createdAt?: string | null;
+}
+
+/**
+ * The plan's result report: the newest Result_Plan row whose plan ID (D1) is exactly this one –
+ * LG's search also returns IDs that merely contain it – when its D2 is a web address.
+ */
+export function toResultReport(rows: RawTableRow[], planId: string): ResultReport | null {
+  const id = planId.trim();
+  const mine = rows.filter((r) => str(r.data?.[RESULT_PLAN.planId]) === id);
+  if (!mine.length) return null;
+  const at = (r: RawTableRow) => epoch(r.createdAt) ?? -Infinity;
+  const latest = mine.reduce((a, b) => (at(b) > at(a) ? b : a));
+  const raw = latest.data?.[RESULT_PLAN.reportUrl];
+  const url = typeof raw === "string" ? raw.trim() : "";
+  return /^https?:\/\//i.test(url) ? { url, at: epoch(latest.createdAt) } : null;
 }

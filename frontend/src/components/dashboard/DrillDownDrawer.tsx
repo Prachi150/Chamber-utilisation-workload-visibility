@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, FileText, Loader2 } from "lucide-react";
 import type { DowntimeEvent, LiveReadings, MachineTime, MachineTimeFigures, TestRun } from "@/types/domain";
 import { chamberWindowDetail, phaseOf, type Engine, type HeatmapRow } from "@/lib/utilisation/aggregate";
 import { displaySpan, HOUR_MS } from "@/lib/utilisation/intervals";
@@ -11,6 +11,7 @@ import { Drawer } from "@/components/ui/Drawer";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Paginator } from "@/components/ui/Paginator";
 import { heatBin, StatusChip, Swatch } from "./visuals";
+import { useResultReport } from "@/hooks/useResultReport";
 
 /** A chamber's own page in IOsense, when dashboard-config.json says where chamber pages are. */
 export type ChamberLink = (chamberId: string) => string | null;
@@ -245,6 +246,42 @@ function TestList({ tests, now, onSelect }: { tests: TestRun[]; now: number; onS
   );
 }
 
+/** A completed test's way to its plan's result report: the newest one LG holds for the plan. */
+function ResultReportLink({ planId, now }: { planId: string; now: number }) {
+  const r = useResultReport(planId);
+  return (
+    <Section title="Result report">
+      {r.status === "ready" && r.report ? (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <a
+            href={r.report.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            data-testid="result-report"
+            className="inline-flex h-9 items-center gap-2 rounded-lg bg-nav px-3.5 text-[13px] font-semibold text-white outline-none hover:bg-nav-2 focus-visible:ring-2 focus-visible:ring-brand-500/40"
+          >
+            <FileText size={15} aria-hidden /> Open result report <ExternalLink size={13} aria-hidden />
+          </a>
+          <span className="text-[11px] text-ink-3">
+            Plan {planId}
+            {r.report.at != null && <> · added {formatDateTime(r.report.at, now)}</>}
+          </span>
+        </div>
+      ) : r.status === "ready" ? (
+        <p className="text-xs text-ink-3">No result report for plan {planId} yet.</p>
+      ) : r.status === "error" ? (
+        <p role="alert" className="text-xs text-[#c10007]">
+          The result report could not be looked up: {r.error}
+        </p>
+      ) : (
+        <p className="flex items-center gap-1.5 text-xs text-ink-3">
+          <Loader2 size={13} aria-hidden className="animate-spin" /> Looking for the result report of plan {planId}…
+        </p>
+      )}
+    </Section>
+  );
+}
+
 function TestSummary({ test, now, onOpenChamber }: { test: TestRun; now: number; onOpenChamber: () => void }) {
   const span = displaySpan(test);
   const plannedHours = (test.plannedEnd - test.plannedStart) / HOUR_MS;
@@ -267,6 +304,7 @@ function TestSummary({ test, now, onOpenChamber }: { test: TestRun; now: number;
           </div>
         </div>
       )}
+      {test.status === "completed" && test.planId && <ResultReportLink planId={test.planId} now={now} />}
       <Section title="Part">
         <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
           <Field label="Product category" value={test.productCategory} />

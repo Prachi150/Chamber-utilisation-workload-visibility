@@ -70,9 +70,21 @@ export const ENDPOINTS = {
    * GET → {totalCount, data[]}: one category's reliability test plans, newest first, each with its
    * test items and, per item, the chambers LG suggests for it right now (worked out on request).
    */
+  /**
+   * PUT {devID, limit, page, rawData: true, search: {data: {D1: [value]}}, exactMatch: false} ->
+   * {totalCount, rows: [{data: {D0...}, createdAt}]}: rows of an IOsense table device. The search
+   * also matches values that merely contain the one asked for. A read, despite the PUT.
+   */
+  tableRows: "/api/account/table/getRows3",
   testPlans: (categoryId: string, skip: number, limit: number) =>
     `/api/account/LGEC/testplans?skip=${skip}&limit=${limit}&categoryId=${encodeURIComponent(categoryId)}`,
 } as const;
+
+/**
+ * The table device holding test plans' result reports, read with table/getRows3:
+ * D1 = the test plan ID, D2 = the report's address. A plan can have several rows; the newest counts.
+ */
+export const RESULT_PLAN = { devID: "Result_Plan", planId: "D1", reportUrl: "D2" } as const;
 
 /** Plans per testplans page, as the LG web app asks. A page of 25 is about 160 KB. */
 export const PLANS_PAGE_SIZE = 25;

@@ -1,4 +1,4 @@
-import type { LiveReadings, MachineTime, TestSuggestions, WorkloadDataset, WorkloadQuery } from "@/types/domain";
+import type { LiveReadings, MachineTime, ResultReport, TestSuggestions, WorkloadDataset, WorkloadQuery } from "@/types/domain";
 import { AuthRequiredError, getDataSource } from "./data-source";
 import type { Range } from "@/lib/utilisation/periods";
 import { alignToColumns } from "@/lib/timeline/scale";
@@ -65,6 +65,11 @@ export async function fetchSuggestions(period: Range, options: { asOf?: number; 
     if (e instanceof AuthRequiredError || (e instanceof DOMException && e.name === "AbortError")) throw e;
     return { window, items: [], asOf: options.asOf ?? Date.now(), note: e instanceof Error ? e.message : String(e) };
   }
+}
+
+/** A test plan's latest result report, or null when it has none (or the source keeps no reports). */
+export async function fetchResultReport(planId: string, options: { signal?: AbortSignal } = {}): Promise<ResultReport | null> {
+  return (await getDataSource().getResultReport?.(planId, options)) ?? null;
 }
 
 export { getDataSource };

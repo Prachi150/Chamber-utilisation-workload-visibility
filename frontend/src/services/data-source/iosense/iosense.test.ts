@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createEngine, chamberNow, chamberStats, type WorkloadFilters } from "@/lib/utilisation/aggregate";
-import { toPendingItems, toReadings, toTestRun, type RawTestLog, type RawTestPlan } from "./adapter";
+import { toPendingItems, toReadings, toResultReport, toTestRun, type RawTestLog, type RawTestPlan } from "./adapter";
 import { formatDaysHours } from "@/lib/format";
 import { iosenseLiveSource } from "./iosenseDataSource";
 import { setToken } from "./auth";
@@ -9,6 +9,7 @@ import { AuthRequiredError } from "../errors";
 import { CALL_TIMEOUT_MS, fetchTestPlans, RUN_DOWN_TIMEOUT_MS } from "./source";
 import { IDLE_CHAMBER, latestReadings, READINGS_AT, runDownTime, testLogsPage } from "@/tests/fixtures/testLogs";
 import { PLANS_NOW, testPlansPage } from "@/tests/fixtures/testPlans";
+import { resultPlanRows } from "@/tests/fixtures/resultPlans";
 
 const NOW = Date.parse("2026-10-31T06:45:00Z");
 const row = (over: Partial<RawTestLog>): RawTestLog => ({
@@ -470,5 +471,37 @@ describe("IOsense test plans (LGEC/testplans) → suggestions", () => {
     ]);
     // LG lists suggestions for a plan still under approval, but it cannot be tested yet.
     expect(toPendingItems([{ ...plan, status: "Test Plan Under Approval :  RAC PL" }], new Set(CHAMBERS.map((c) => c.devID)), 0)).toEqual([]);
+  });
+});
+
+describe("IOsense result reports (Result_Plan via table/getRows3)", () => {
+  it("searches Result_Plan for the plan ID and takes the newest row whose plan ID is exactly it", async () => {
+    const calls: { url: string; body: unknown }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init: RequestInit) => {
+        const body = JSON.parse(String(init.body));
+        calls.push({ url, body });
+        return new Response(JSON.stringify({ success: true, data: resultPlanRows(body) }), { headers: { "Content-Type": "application/json" } });
+      }),
+    );
+    const r = await iosenseLiveSource.getResultReport!("LG_REL_REFREFRIGERATOR_976");
+    expect(calls).toEqual([
+      {
+        url: "http://10.102.120.46:3002/api/account/table/getRows3",
+        body: { devID: "Result_Plan", limit: 100, page: 1, rawData: true, search: { data: { D1: ["LG_REL_REFREFRIGERATOR_976"] } }, exactMatch: false },
+      },
+    ]);
+    // v2 is newer than v1; the even newer row belongs to ..._9760, which only contains the ID.
+    expect(r).toEqual({ url: "http://10.102.120.46:9000/faclonreports/LG_REL_REFREFRIGERATOR_976%20Result%20Report%20v2.xlsx", at: Date.parse("2026-10-20T10:00:00.000Z") });
+    // A plan with only a near match has no report.
+    expect(await iosenseLiveSource.getResultReport!("LG_REL_REFREFRIGERATOR_975")).toBeNull();
+  });
+
+  it("takes D2 only when it is a web address", () => {
+    expect(toResultReport([{ data: { D1: "P1", D2: "  " } }], "P1")).toBeNull();
+    expect(toResultReport([{ data: { D1: "P1", D2: "report.xlsx" } }], "P1")).toBeNull();
+    expect(toResultReport([{ data: { D1: " P1 ", D2: " https://example.com/r.pdf " } }], "P1")).toEqual({ url: "https://example.com/r.pdf", at: null });
+    expect(toResultReport([], "P1")).toBeNull();
   });
 });

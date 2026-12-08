@@ -134,6 +134,13 @@ export interface LiveReadings {
   note?: string;
 }
 
+/** A test plan's result report (LG's Result_Plan table). */
+export interface ResultReport {
+  url: string;
+  /** When the report's row was made. */
+  at: EpochMs | null;
+}
+
 export interface WorkloadQuery {
   from: EpochMs;
   to: EpochMs;

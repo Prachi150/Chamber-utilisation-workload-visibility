@@ -1,7 +1,7 @@
 import { AuthRequiredError } from "../errors";
 import { getToken, iosenseError } from "./auth";
-import { ENDPOINTS, IOSENSE, PLANS_PAGE_SIZE } from "./config";
-import type { RawReading, RawTestLog, RawTestPlan } from "./adapter";
+import { ENDPOINTS, IOSENSE, PLANS_PAGE_SIZE, RESULT_PLAN } from "./config";
+import type { RawReading, RawTableRow, RawTestLog, RawTestPlan } from "./adapter";
 import type { MachineTimeFigures } from "@/types/domain";
 
 /**
@@ -97,6 +97,13 @@ export async function fetchTestPlans(categoryId: string, from: number, to: numbe
     if (page.length < limit || Math.min(...created.filter(Number.isFinite)) < from) break;
   }
   return plans;
+}
+
+/** Result_Plan rows found for a plan ID, as LG's search box finds them (near matches included). */
+export async function fetchResultPlanRows(planId: string, signal?: AbortSignal): Promise<RawTableRow[]> {
+  const body = { devID: RESULT_PLAN.devID, limit: 100, page: 1, rawData: true, search: { data: { [RESULT_PLAN.planId]: [planId] } }, exactMatch: false };
+  const d = await put<{ totalCount?: number; rows?: RawTableRow[] }>(ENDPOINTS.tableRows, body, signal);
+  return d.rows ?? [];
 }
 
 /** The latest reading of each of these sensors on one chamber. */

@@ -2,7 +2,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { API, GOOD_SSO, SESSION, openSignedIn, replayIOsense } from "./replay";
-import { RUN_DOWN_OCTOBER } from "./fixtures/testLogs";
+import { RUN_DOWN_OCTOBER, TEST_LOGS } from "./fixtures/testLogs";
 import { TEST_PLANS } from "./fixtures/testPlans";
 import { PLAN_CATEGORIES } from "@/services/data-source/iosense/config";
 import { formatDaysHours } from "@/lib/format";
@@ -430,6 +430,42 @@ test("the suggestion figures narrow the chamber tiles, one at a time, like the K
   // Clicking it again shows every chamber.
   await stat("Clubbing possible").click();
   await expect(tiles).toHaveCount(12);
+});
+
+test("a completed test's panel links to its plan's latest result report", async ({ page }) => {
+  const { calls } = await replayIOsense(page);
+  await openSignedIn(page, `${NOW}&range=previous3Months`); // Jul – Sep 2026
+  // Completed tests from July and August, outside the busy Chamber 12; in the made-up reports an even plan number has one.
+  const completed = TEST_LOGS.filter(
+    (r) => r.devID !== "LGPLC_A1" && Date.parse(r.startDateTime!) > Date.parse("2026-07-03T00:00:00Z") && Date.parse(r.endDateTime!) < Date.parse("2026-08-25T00:00:00Z"),
+  );
+  const planNo = (r: (typeof completed)[number]) => Number(r.planId!.split("-")[1]);
+  const withReport = completed.find((r) => planNo(r) % 2 === 0)!;
+  const without = completed.find((r) => planNo(r) % 2 === 1)!;
+
+  await page.getByTestId(`gantt-bar-${withReport._id}`).click();
+  const panel = page.getByRole("dialog");
+  const link = panel.getByTestId("result-report");
+  await expect(link).toHaveAttribute("href", `http://10.102.120.46:9000/faclonreports/${withReport.planId}%20Result%20Report%20v2.xlsx`);
+  await expect(link).toHaveAttribute("target", "_blank");
+  await expect(panel).toContainText(`Plan ${withReport.planId}`);
+  expect(calls.filter((c) => c.path === "/api/account/table/getRows3").map((c) => c.body)).toEqual([
+    { devID: "Result_Plan", limit: 100, page: 1, rawData: true, search: { data: { D1: [withReport.planId] } }, exactMatch: false },
+  ]);
+  await page.screenshot({ path: `${SHOTS}/38-result-report.png` });
+
+  await page.getByRole("button", { name: "Close details" }).click();
+  await page.getByTestId(`gantt-bar-${without._id}`).click();
+  await expect(page.getByRole("dialog")).toContainText(`No result report for plan ${without.planId} yet.`);
+  await expect(page.getByRole("dialog").getByTestId("result-report")).toHaveCount(0);
+
+  // A test still running has no report section, and nothing is looked up for it.
+  await openSignedIn(page, `${NOW}&range=currentMonth`);
+  const before = calls.filter((c) => c.path === "/api/account/table/getRows3").length;
+  await page.getByRole("button", { name: /^THB, Chamber 01, In Progress/ }).click();
+  await expect(page.getByRole("dialog")).toContainText("Part");
+  await expect(page.getByRole("dialog")).not.toContainText("Result report");
+  expect(calls.filter((c) => c.path === "/api/account/table/getRows3")).toHaveLength(before);
 });
 
 test("a big range loads only the dates on screen", async ({ page }) => {

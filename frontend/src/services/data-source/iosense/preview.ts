@@ -2,6 +2,7 @@ import { IOSENSE } from "./config";
 import { setToken } from "./auth";
 import { latestReadings, runDownTime, testLogsPage } from "@/tests/fixtures/testLogs";
 import { testPlansPage } from "@/tests/fixtures/testPlans";
+import { resultPlanRows } from "@/tests/fixtures/resultPlans";
 
 /**
  * Preview mode: the dashboard with made-up data, for working on it outside LG's network,
@@ -36,6 +37,7 @@ export function startPreview() {
       return reply({ success: true, data: { ...page, data } });
     }
     if (path.endsWith("/LGEC/runTimeDownTime")) return reply({ success: true, data: runDownTime(body) });
+    if (path.endsWith("/table/getRows3")) return reply({ success: true, data: resultPlanRows(body) });
     if (path.startsWith("/api/account/LGEC/testplans?")) {
       const q = new URLSearchParams(path.split("?")[1]);
       const page = testPlansPage(q.get("categoryId") ?? "", Number(q.get("skip")), Number(q.get("limit")));

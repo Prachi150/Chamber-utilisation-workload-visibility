@@ -1,6 +1,7 @@
 import { expect, type Page, type Route } from "@playwright/test";
 import { latestReadings, runDownTime, testLogsPage } from "./fixtures/testLogs";
 import { testPlansPage } from "./fixtures/testPlans";
+import { resultPlanRows } from "./fixtures/resultPlans";
 
 /**
  * Stand-in for LG's IOsense API, which cannot be reached from here. It follows the contract
@@ -50,6 +51,14 @@ export async function replayIOsense(page: Page, opts: { fail?: string[] } = {}) 
       calls.push({ path, body, auth });
       if (auth !== `Bearer ${SESSION}` || expired) return reply({ success: false, errors: ["Invalid Authorization Bearer! please login again"] });
       return reply({ success: true, data: latestReadings(body) });
+    }
+
+    if (path === "/api/account/table/getRows3" && req.method() === "PUT") {
+      const body = req.postDataJSON() as Parameters<typeof resultPlanRows>[0];
+      const auth = req.headers()["authorization"] ?? null;
+      calls.push({ path, body, auth });
+      if (auth !== `Bearer ${SESSION}` || expired) return reply({ success: false, errors: ["Invalid Authorization Bearer! please login again"] });
+      return reply({ success: true, data: resultPlanRows(body) });
     }
 
     if (path === "/api/account/LGEC/testplans" && req.method() === "GET") {

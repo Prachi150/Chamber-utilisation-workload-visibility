@@ -1,4 +1,4 @@
-import type { LiveReadings, MachineTime, TestSuggestions, WorkloadDataset, WorkloadQuery } from "@/types/domain";
+import type { LiveReadings, MachineTime, ResultReport, TestSuggestions, WorkloadDataset, WorkloadQuery } from "@/types/domain";
 
 /**
  * Port that the workload provider implements. The dashboard only ever talks to this
@@ -35,4 +35,6 @@ export interface ChamberDataSource {
    * source suggests for each as of now. Throws AuthRequiredError like getWorkload.
    */
   getSuggestions?(window: WorkloadQuery, options?: { asOf?: number; signal?: AbortSignal }): Promise<TestSuggestions>;
+  /** A test plan's latest result report, or null when it has none. Throws AuthRequiredError like getWorkload. */
+  getResultReport?(planId: string, options?: { signal?: AbortSignal }): Promise<ResultReport | null>;
 }
