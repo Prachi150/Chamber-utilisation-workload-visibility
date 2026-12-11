@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CalendarRange, Droplets, ExternalLink, Lightbulb, Loader2, Thermometer } from "lucide-react";
 import type { ChamberReadings, DowntimeEvent, LiveReadings, MachineTime, MachineTimeFigures, TestRun } from "@/types/domain";
 import type { ChamberRow } from "@/lib/utilisation/aggregate";
@@ -12,7 +12,8 @@ import { Card } from "@/components/ui/Card";
 import { SegmentedControl } from "@/components/ui/Controls";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { TooltipBody, useFloatingTooltip } from "@/components/ui/Tooltip";
-import { StatusChip } from "./visuals";
+import { heatBin, StatusChip } from "./visuals";
+import { format } from "date-fns";
 import { suggestionCount, type ChamberSuggestions } from "@/lib/suggestions";
 
 interface Props {
@@ -36,6 +37,10 @@ interface Props {
   suggestions?: Record<string, ChamberSuggestions>;
   /** Opens the suggestions panel on a chamber (the bulb by its name). */
   onSuggest?: (chamberId: string) => void;
+  /** A chamber's utilisation over a window, or null without data: shown per month in the Monthly view. */
+  utilisationFor?: (chamberId: string, w: Range) => { utilisation: number | null; occupiedHours: number; capacityHours: number } | null;
+  /** Controls at the start of the timeline's heading (the dashboard's chamber and test filters). */
+  toolbar?: ReactNode;
 }
 
 const LABEL_W = 236;
@@ -46,6 +51,10 @@ const ROW_PAD = 8;
 const LABEL_MIN_H = 82;
 /** Rows show at most this many lanes of overlapping tests until expanded, so long ranges stay compact. */
 const MAX_LANES = 4;
+/** The Monthly view's strip of monthly utilisation above each chamber's tests. */
+const MONTH_STRIP_H = 22;
+/** Heat swatches for the strip's key (as heatBin colours them). */
+const HEAT_SWATCH = ["bg-heat-0", "bg-heat-1", "bg-heat-2", "bg-heat-3", "bg-heat-4", "bg-heat-5"];
 const TOGGLE_H = 26;
 /** The temperature/humidity line under the runtime line. */
 const READINGS_H = 18;
@@ -69,7 +78,7 @@ const SCALE_OPTIONS: { value: TimeScale; label: string }[] = [
   { value: "month", label: "Monthly" },
 ];
 
-export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectTest, onSelectChamber, itemsForWindow, machineTime, readings, chamberUrl, busy, suggestions, onSuggest }: Props) {
+export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectTest, onSelectChamber, itemsForWindow, machineTime, readings, chamberUrl, busy, suggestions, onSuggest, utilisationFor, toolbar }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const head = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLDivElement>(null);
@@ -101,6 +110,8 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
   // Draw whole columns (whole weeks / months) so edge columns are never cut-off slivers.
   const view = useMemo(() => alignToColumns(range, scale), [range, scale]);
   const axis = useMemo(() => buildAxis(view, scale), [view, scale]);
+  // Monthly utilisation only says something when the range spans more than one month.
+  const showMonthly = scale === "month" && axis.columns.length > 1;
   const span = view.end - view.start;
   // Columns keep a readable minimum width so every date is labelled; wider charts scroll sideways.
   const trackW = Math.max(0, viewport - LABEL_W);
@@ -144,10 +155,16 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
         const lanes = packed.filter((l) => l.lane < shownLanes);
         const hidden = packed.length - lanes.length;
         const labelH = (machineTime ? LABEL_MIN_H : 0) + (readings ? READINGS_H : 0) + (collapsible ? TOGGLE_H : 0);
-        const height = Math.max(shownLanes * LANE_H + ROW_PAD * 2, labelH);
-        return { chamber, stats, lanes, height, collapsible, open, hidden };
+        // Monthly view across several months: each month's utilisation in a strip above the bars.
+        const months =
+          showMonthly && utilisationFor
+            ? axis.columns.map((c) => ({ key: c.key, start: c.start, end: c.end, figures: utilisationFor(chamber.id, { start: c.start, end: c.end }) }))
+            : [];
+        const strip = months.length ? MONTH_STRIP_H : 0;
+        const height = Math.max(strip + shownLanes * LANE_H + ROW_PAD * 2, labelH);
+        return { chamber, stats, lanes, height, collapsible, open, hidden, months, strip };
       }),
-    [rows, msPerPx, itemsForWindow, view, machineTime, readings, expanded],
+    [rows, msPerPx, itemsForWindow, view, machineTime, readings, expanded, showMonthly, utilisationFor, axis],
   );
 
   const anyBars = laidOut.some((r) => r.lanes.length > 0);
@@ -166,6 +183,9 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
       id="test-timeline"
       label="Test plan timeline"
       busy={busy}
+      // The filters' lists open over the timeline, so the card does not clip; its body does.
+      clip={false}
+      toolbar={toolbar}
       actions={
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           {runDownDone != null && (
@@ -184,6 +204,16 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
               </span>
             ))}
           </div>
+          {showMonthly && utilisationFor && (
+            <span className="inline-flex items-center gap-1.5 text-[11px] text-ink-2" title="Each chamber's utilisation month by month, above its tests">
+              <span aria-hidden className="flex overflow-hidden rounded-[3px] ring-1 ring-inset ring-line">
+                {[1, 3, 5].map((b) => (
+                  <span key={b} className={`h-3 w-2 ${HEAT_SWATCH[b]}`} />
+                ))}
+              </span>
+              Monthly utilisation
+            </span>
+          )}
           <SegmentedControl label="Time scale" hideLabel value={scale} options={SCALE_OPTIONS} onChange={onScaleChange} />
         </div>
       }
@@ -191,7 +221,7 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
       {isEmpty ? (
         <EmptyState icon={<CalendarRange size={18} />} title="No chambers to show" description="No chambers match the current filters." />
       ) : (
-        <div ref={container} className="relative isolate">
+        <div ref={container} className="relative isolate overflow-clip rounded-b-2xl">
           {/* Header: pinned to the top of the window while the page scrolls; follows the chart sideways. */}
           <div className="sticky top-0 z-20 flex border-b border-line-strong bg-surface-2 shadow-[0_1px_2px_rgb(15_23_42/0.04)]">
             <div className="flex shrink-0 items-end border-r border-line px-4 pb-2 text-[11px] font-semibold text-ink-2" style={{ width: LABEL_W }}>
@@ -320,16 +350,33 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
                   {nowX != null && <div className="absolute inset-y-0 z-10 border-l border-dashed border-ink-3" style={{ left: nowX }} />}
                 </div>
 
-                {laidOut.map(({ chamber, stats, lanes, height }) => {
+                {laidOut.map(({ chamber, stats, lanes, height, months, strip }) => {
                   return (
                     <div key={chamber.id} {...hoverBand(chamber.id)} data-testid={`gantt-track-${chamber.id}`} className={`relative overflow-clip border-b border-line-strong ${stats.hasData ? "" : "hatch-na"}`} style={{ height }}>
+                      {months.map((m) => {
+                        const u = m.figures?.utilisation ?? null;
+                        const bin = u != null ? heatBin(u) : null;
+                        const label = `${chamber.name} · ${format(m.start, "MMM yyyy")}: ${u != null ? `${Math.round(u)}% utilised (${Math.round(m.figures!.occupiedHours)} / ${Math.round(m.figures!.capacityHours)} h)` : "no data"}`;
+                        return (
+                          <div key={m.key} className="absolute flex justify-center" style={{ left: x(m.start), width: x(m.end) - x(m.start), top: 4 }}>
+                            <span
+                              data-testid="month-utilisation"
+                              title={label}
+                              aria-label={label}
+                              className={`tabular inline-flex h-4 min-w-10 items-center justify-center rounded px-1.5 text-[10.5px] font-semibold ${bin ? `${bin.bg} ${bin.text}` : "bg-surface-2 text-ink-3"}`}
+                            >
+                              {u != null ? `${Math.round(u)}%` : "—"}
+                            </span>
+                          </div>
+                        );
+                      })}
                       {lanes.length === 0 && stats.hasData && (
                         <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[11px] text-ink-3">No tests in this range</span>
                       )}
                       {lanes.map(({ item, lane }) => {
                         const left = x(item.start);
                         const w = Math.max(6, x(item.end) - left);
-                        const top = ROW_PAD + lane * LANE_H + (LANE_H - BAR_H) / 2;
+                        const top = ROW_PAD + strip + lane * LANE_H + (LANE_H - BAR_H) / 2;
                         const clippedL = item.start < view.start;
                         const clippedR = item.end > view.end;
                         const radius = `${clippedL ? "rounded-l-none" : "rounded-l-md"} ${clippedR ? "rounded-r-none" : "rounded-r-md"}`;

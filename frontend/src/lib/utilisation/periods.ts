@@ -190,8 +190,14 @@ export function formatRange(r: Range): string {
 /* ------------------------------------------------------------------ */
 
 export function buildBuckets(r: Range, g: Granularity): Bucket[] {
+  return buildBucketsBy(r, RESOLUTION[g]);
+}
+
+export type BucketUnit = "hour" | "day" | "week" | "month";
+
+/** The range cut into hours, days, ISO weeks or calendar months (edge buckets cut to the range). */
+export function buildBucketsBy(r: Range, res: BucketUnit): Bucket[] {
   const buckets: Bucket[] = [];
-  const res = RESOLUTION[g];
   let cursor = new Date(r.start);
   const multiDay = r.end - r.start > DAY + HOUR;
   while (cursor.getTime() < r.end) {
@@ -215,6 +221,17 @@ export function buildBuckets(r: Range, g: Granularity): Bucket[] {
         label: format(cursor, "EEE"),
         sublabel: format(cursor, "dd MMM"),
         longLabel: format(cursor, "EEEE, dd MMM yyyy"),
+      });
+    } else if (res === "month") {
+      next = addMonths(startOfMonth(cursor), 1);
+      const end = Math.min(next.getTime(), r.end);
+      buckets.push({
+        key: `m-${cursor.getTime()}`,
+        start: cursor.getTime(),
+        end,
+        label: format(cursor, "MMM"),
+        sublabel: format(cursor, "yyyy"),
+        longLabel: format(cursor, "MMMM yyyy"),
       });
     } else {
       next = addWeeks(startOfWeek(cursor, WEEK_OPTS), 1);

@@ -14,7 +14,7 @@ import {
 import type { WorkloadFilters } from "@/lib/utilisation/aggregate";
 import type { KpiFocus } from "@/lib/utilisation/kpis";
 
-const KPI_FOCUS: KpiFocus[] = ["active", "idle", "inactive"];
+const KPI_FOCUS: KpiFocus[] = ["running", "idle", "inactive"];
 
 export interface DashboardFilterState extends WorkloadFilters {
   /** The KPI card picked, if any; one at a time, applied on top of the filters above. */
@@ -64,7 +64,8 @@ function parse(search: string, now: number): DashboardFilterState {
     testTypes: listParam(p, "type") as TestType[],
     productCategories: listParam(p, "category") as ProductCategory[],
     testStatuses: listParam(p, "status").filter((s): s is TestStatus => STATUSES.includes(s as TestStatus)),
-    kpi: KPI_FOCUS.find((k) => k === p.get("kpi")) ?? null,
+    // "active" is what the Running Chambers card was called before.
+    kpi: KPI_FOCUS.find((k) => k === (p.get("kpi") === "active" ? "running" : p.get("kpi"))) ?? null,
   };
 }
 

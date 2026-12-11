@@ -3,15 +3,16 @@
 import { useState, type ReactNode } from "react";
 import { ExternalLink, FileText, Loader2 } from "lucide-react";
 import type { DowntimeEvent, LiveReadings, MachineTime, MachineTimeFigures, TestRun } from "@/types/domain";
-import { chamberWindowDetail, phaseOf, type Engine, type HeatmapRow } from "@/lib/utilisation/aggregate";
+import { chamberWindowDetail, phaseOf, type Engine } from "@/lib/utilisation/aggregate";
 import { displaySpan, HOUR_MS } from "@/lib/utilisation/intervals";
 import type { Bucket, Range } from "@/lib/utilisation/periods";
 import { formatDateTime, formatDaysHours, formatDuration, formatHours, formatPct, formatReading, formatWhen } from "@/lib/format";
 import { Drawer } from "@/components/ui/Drawer";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Paginator } from "@/components/ui/Paginator";
-import { heatBin, StatusChip, Swatch } from "./visuals";
+import { StatusChip, Swatch } from "./visuals";
 import { useResultReport } from "@/hooks/useResultReport";
+import { PeriodLine } from "./PeriodLine";
 
 /** A chamber's own page in IOsense, when dashboard-config.json says where chamber pages are. */
 export type ChamberLink = (chamberId: string) => string | null;
@@ -25,7 +26,10 @@ interface Props {
   selection: DrillSelection | null;
   engine: Engine;
   period: Range & { label: string };
-  heatRows: HeatmapRow[];
+  /** The cells of "Across the period": the timeline's columns (hours, days, weeks or months). */
+  buckets: Bucket[];
+  /** What one cell is, e.g. "month". */
+  bucketUnit: string;
   /** Runtime/downtime the chambers reported for the selected range (IOsense); replaces our own downtime figure. */
   machineTime?: MachineTime;
   /** Each chamber's latest temperature and humidity. */
@@ -35,7 +39,7 @@ interface Props {
   onSelect: (s: DrillSelection) => void;
 }
 
-export function DrillDownDrawer({ selection, engine, period, heatRows, machineTime, readings, chamberUrl, onClose, onSelect }: Props) {
+export function DrillDownDrawer({ selection, engine, period, buckets, bucketUnit, machineTime, readings, chamberUrl, onClose, onSelect }: Props) {
   if (!selection) return null;
   // "Open Chamber 09 ↗" – only when chamber pages are configured.
   const handOff = (chamberId: string | undefined) => {
@@ -61,7 +65,7 @@ export function DrillDownDrawer({ selection, engine, period, heatRows, machineTi
   const detail = chamberWindowDetail(engine, selection.chamberId, window);
   if (!detail) return null;
   const { chamber, stats, now: live } = detail;
-  const heatRow = heatRows.find((r) => r.chamber.id === chamber.id);
+  const cells = buckets.map((bucket) => ({ bucket, stats: chamberWindowDetail(engine, chamber.id, bucket)?.stats, phase: phaseOf(bucket, engine.now) }));
   const windowLabel = selection.kind === "cell" ? selection.bucket.longLabel : period.label;
   const phase = phaseOf(window, engine.now);
   // "Right now" and the next booking need data around today, which is loaded only for ranges that reach it.
@@ -149,26 +153,14 @@ export function DrillDownDrawer({ selection, engine, period, heatRows, machineTi
           ) : (
             <EmptyState compact title="No utilisation data" />
           )}
-          {selection.kind === "chamber" && heatRow && (
+          {selection.kind === "chamber" && cells.length > 0 && (
             <div className="mt-3">
-              <div className="mb-1 text-[11px] text-ink-3">Across the period</div>
-              <div className="grid gap-[2px]" style={{ gridTemplateColumns: `repeat(${heatRow.cells.length}, minmax(0, 1fr))` }}>
-                {heatRow.cells.map((c) => {
-                  const u = c.stats.hasData ? c.stats.utilisation : null;
-                  const bin = u != null ? heatBin(u) : null;
-                  return (
-                    <button
-                      key={c.bucket.key}
-                      type="button"
-                      title={`${c.bucket.longLabel}: ${formatPct(u, 0)}`}
-                      onClick={() => onSelect({ kind: "cell", chamberId: chamber.id, bucket: c.bucket })}
-                      className={`relative h-5 rounded-[2px] outline-none hover:ring-2 hover:ring-ink/40 focus-visible:ring-2 focus-visible:ring-brand-500 ${bin ? bin.bg : "hatch-na"}`}
-                    >
-                      {c.phase === "future" && bin && <span aria-hidden className="hatch-planned absolute inset-0" />}
-                    </button>
-                  );
-                })}
-              </div>
+              <div className="mb-3 text-[11px] text-ink-3">Across the period · by {bucketUnit}</div>
+              <PeriodLine
+                points={cells.map((c) => ({ bucket: c.bucket, u: c.stats?.hasData ? c.stats.utilisation : null, future: c.phase === "future" }))}
+                unit={bucketUnit}
+                onPick={(bucket) => onSelect({ kind: "cell", chamberId: chamber.id, bucket })}
+              />
             </div>
           )}
           {selection.kind === "cell" && (

@@ -34,25 +34,27 @@ function test(chamberId: string, status: TestStatus, from: number, to: number): 
 const row = (id: string, tests: TestRun[]) => ({ chamber: { id }, stats: { hasData: true, tests } }) as unknown as ChamberRow;
 
 describe("KPI figures", () => {
-  it("counts In Progress and Downtime tests as active now; their chambers are not idle", () => {
+  it("counts chambers running an In Progress or Downtime test now; Running, Idle and Inactive add up to Total", () => {
     const rows = [
-      row("A", [test("A", "running", NOW - 24 * H, NOW + 24 * H)]),
+      row("A", [test("A", "running", NOW - 24 * H, NOW + 24 * H), test("A", "running", NOW - H, NOW + H)]),
       row("B", [test("B", "downtime", NOW - 24 * H, NOW + 24 * H)]),
       row("C", [test("C", "completed", NOW - 72 * H, NOW - 48 * H), test("C", "planned", NOW + 24 * H, NOW + 48 * H)]),
       row("D", []),
     ];
     const f = kpiFigures(rows, 50, OCTOBER, NOW);
     expect(f.live).toBe(true);
-    expect(f.activeTestIds).toHaveLength(2);
+    expect(f.chamberIds).toEqual(["A", "B", "C", "D"]);
+    // Chambers, not tests: A runs two tests and counts once.
+    expect(f.runningChamberIds).toEqual(["A", "B"]);
     expect(f.idleChamberIds).toEqual(["C"]);
     expect(f.inactiveChamberIds).toEqual(["D"]);
   });
 
   it("treats a chamber whose only test was cancelled as inactive", () => {
     const f = kpiFigures([row("A", [test("A", "cancelled", NOW - 24 * H, NOW + 24 * H)])], 0, OCTOBER, NOW);
+    expect(f.runningChamberIds).toEqual([]);
     expect(f.idleChamberIds).toEqual([]);
     expect(f.inactiveChamberIds).toEqual(["A"]);
-    expect(f.activeTestIds).toEqual([]);
   });
 
   it("describes a past range at its last moment, not as 'nothing running now'", () => {
@@ -64,18 +66,17 @@ describe("KPI figures", () => {
     const f = kpiFigures(rows, 30, SEPTEMBER, NOW);
     expect(f.live).toBe(false);
     expect(f.at).toBe(SEPTEMBER.end - 1);
-    expect(f.activeTestIds).toEqual([rows[0].stats.tests[0].id]);
+    expect(f.runningChamberIds).toEqual(["A"]);
     expect(f.idleChamberIds).toEqual(["B"]);
   });
 
-  it("picking Active shows just those tests, on their chambers", () => {
-    const running = test("A", "running", NOW - H, NOW + H);
-    const rows = [row("A", [running, test("A", "planned", NOW + 2 * H, NOW + 3 * H)]), row("B", [test("B", "planned", NOW + H, NOW + 2 * H)])];
+  it("picking a card shows just the chambers it counts", () => {
+    const rows = [row("A", [test("A", "running", NOW - H, NOW + H)]), row("B", [test("B", "planned", NOW + H, NOW + 2 * H)]), row("C", [])];
     const f = kpiFigures(rows, 10, OCTOBER, NOW);
-    const all = rows.flatMap((r) => r.stats.tests);
     const none: WorkloadFilters = { chamberIds: [], testTypes: [], productCategories: [], testStatuses: [] };
-    const picked = withFocus(none, "active", f, all);
-    expect(picked.testIds).toEqual([running.id]);
-    expect(picked.chamberIds).toEqual(["A"]);
+    expect(withFocus(none, "running", f).chamberIds).toEqual(["A"]);
+    expect(withFocus(none, "idle", f).chamberIds).toEqual(["B"]);
+    expect(withFocus(none, "inactive", f).chamberIds).toEqual(["C"]);
+    expect(withFocus(none, null, f)).toBe(none);
   });
 });

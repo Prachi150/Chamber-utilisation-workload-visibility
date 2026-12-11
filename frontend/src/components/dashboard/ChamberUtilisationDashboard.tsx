@@ -7,12 +7,13 @@ import { useReferenceClock, useWorkloadData } from "@/hooks/useWorkloadData";
 import { buildDashboardModel, chamberWindowDetail, createEngine } from "@/lib/utilisation/aggregate";
 import { ACTIVE_DEFINITION } from "@/lib/utilisation/definition";
 import { buildPeriod, type Range } from "@/lib/utilisation/periods";
-import { autoScale, type TimeScale } from "@/lib/timeline/scale";
+import { autoScale, scaleBuckets, type TimeScale } from "@/lib/timeline/scale";
 import { getDataSource, type ChamberDataSource } from "@/services/data-source";
 import { loadRuntimeConfig, previewOn } from "@/lib/runtimeConfig";
 import { exportWorkloadWorkbook } from "@/services/exportWorkbook";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { DashboardFilters } from "./DashboardFilters";
+import { DateRangePicker } from "./DateRangePicker";
 import { DrillDownDrawer, type ChamberLink, type DrillSelection } from "./DrillDownDrawer";
 import { ChamberGantt } from "./ChamberGantt";
 import { KpiCards } from "./KpiCards";
@@ -38,7 +39,6 @@ export function ChamberUtilisationDashboard() {
   // Set on the client once the site's dashboard-config.json (the IOsense address) is read and any
   // `?token=` link has signed in: nothing loads, or asks to sign in, before that.
   const [source, setSource] = useState<ChamberDataSource | null>(null);
-  const [preview, setPreview] = useState(false);
   const [linkError, setLinkError] = useState<string | null>(null);
   const linkSignIn = useRef<Promise<string | null> | null>(null);
   useEffect(() => {
@@ -50,7 +50,6 @@ export function ChamberUtilisationDashboard() {
           startPreview();
           return null;
         });
-        if (alive) setPreview(true);
       }
       const ds = getDataSource();
       linkSignIn.current ??= signInFromLink(ds); // once, even if React re-runs this effect
@@ -91,7 +90,7 @@ export function ChamberUtilisationDashboard() {
     [baseModel, shown, clock.now],
   );
   const focus = filters && kpis ? liveFocus(filters.kpi, kpis) : null;
-  const shownFilters = useMemo(() => (filters && kpis ? withFocus(filters, focus, kpis, workload.data?.tests ?? []) : filters), [filters, focus, kpis, workload.data]);
+  const shownFilters = useMemo(() => (filters && kpis ? withFocus(filters, focus, kpis) : filters), [filters, focus, kpis]);
   const engine = useMemo(
     () => (focus && workload.data && shownFilters ? createEngine(workload.data, shownFilters, ACTIVE_DEFINITION) : baseEngine),
     [focus, workload.data, shownFilters, baseEngine],
@@ -112,6 +111,15 @@ export function ChamberUtilisationDashboard() {
     (chamberId: string, w: Range) => {
       const stats = engine ? chamberWindowDetail(engine, chamberId, w)?.stats : undefined;
       return { tests: stats?.tests ?? [], downtime: stats?.downtime ?? [] };
+    },
+    [engine],
+  );
+
+  // A chamber's utilisation over one timeline column (the monthly view shows it per month).
+  const utilisationFor = useCallback(
+    (chamberId: string, w: Range) => {
+      const stats = engine ? chamberWindowDetail(engine, chamberId, w)?.stats : undefined;
+      return stats?.hasData ? { utilisation: stats.utilisation, occupiedHours: stats.occupiedHours, capacityHours: stats.capacityHours } : null;
     },
     [engine],
   );
@@ -151,6 +159,8 @@ export function ChamberUtilisationDashboard() {
   const now = clock.now;
   const rangeKey = shown ? `${shown.start}-${shown.end}` : "";
   const timeScale: TimeScale = scaleChoice?.rangeKey === rangeKey ? scaleChoice.scale : shown ? autoScale(shown) : "day";
+  // The chamber panel's "Across the period" cells: the timeline's columns, or coarser when too many to show.
+  const periodCells = useMemo(() => (shown ? scaleBuckets(shown, timeScale) : { unit: "day" as const, buckets: [] }), [shown, timeScale]);
 
   const exportExcel = async () => {
     if (!model || !shown || !filters || now == null) return;
@@ -168,28 +178,8 @@ export function ChamberUtilisationDashboard() {
   return (
     // The page scrolls with the browser's own scrollbar; the timeline never scrolls inside itself.
     <div className="flex min-h-full flex-1 flex-col">
-      <AppBar preview={preview}>
-        <button
-          type="button"
-          onClick={() => model && setSuggestFor(firstSuggestedChamber(model.chamberRows.map((r) => r.chamber), byChamber ?? {}))}
-          disabled={!model}
-          aria-label={tests.suggestions ? `Suggestions: ${goInNow} pending test item${goInNow === 1 ? "" : "s"} can go in now` : "Suggestions"}
-          className={BAR_BUTTON}
-        >
-          <Lightbulb size={16} strokeWidth={2.2} className="fill-[#fde68a] text-[#b45309]" /> Suggestions
-          {tests.suggestions ? (
-            <span className="tabular rounded-full bg-[#fef3c6] px-1.5 text-[11px] font-bold leading-[18px] text-[#973c00]">{goInNow}</span>
-          ) : (
-            tests.loading && <Loader2 size={13} className="animate-spin text-ink-3" aria-hidden />
-          )}
-        </button>
-        <button type="button" onClick={exportExcel} disabled={!model || exporting} className={BAR_BUTTON}>
-          {exporting ? <Loader2 size={16} className="animate-spin" /> : <FileSpreadsheet size={16} />} Export Excel
-        </button>
-        <button type="button" onClick={refresh} disabled={workload.status === "loading"} className={BAR_BUTTON}>
-          <RefreshCw size={16} className={workload.status === "loading" ? "animate-spin" : ""} /> Refresh
-        </button>
-      </AppBar>
+      {/* No header bar: the dashboard sits inside IOsense, which has its own. */}
+      <h1 className="sr-only">Chamber Utilisation</h1>
       <main className="mx-auto w-full max-w-[1720px] flex-1 px-4 pb-10 pt-5 sm:px-6">
         {workload.status === "signin" ? (
           // Why the link's token failed matters only until something has loaded.
@@ -211,17 +201,30 @@ export function ChamberUtilisationDashboard() {
           </div>
         ) : (
           <>
-            <div className="relative z-30 rounded-2xl border border-line bg-surface p-2.5 shadow-sm">
-              <DashboardFilters
-                filters={filters}
-                chambers={workload.data?.chambers ?? []}
-                testTypes={options.testTypes}
-                categories={options.categories}
-                now={now}
-                onChange={update}
-                onRangeChange={setRange}
-                onReset={reset}
-              />
+            {/* The period first, then the page's actions; the chamber and test filters sit on the timeline. */}
+            <div className="relative z-30 flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-surface p-2.5 shadow-sm">
+              <DateRangePicker selection={filters.range} now={now} onApply={setRange} />
+              <div className="ml-auto flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSuggestFor(firstSuggestedChamber(model.chamberRows.map((r) => r.chamber), byChamber ?? {}))}
+                  aria-label={tests.suggestions ? `Suggestions: ${goInNow} pending test item${goInNow === 1 ? "" : "s"} can go in now` : "Suggestions"}
+                  className={BAR_BUTTON}
+                >
+                  <Lightbulb size={16} strokeWidth={2.2} className="fill-[#fde68a] text-[#b45309]" /> Suggestions
+                  {tests.suggestions ? (
+                    <span className="tabular rounded-full bg-[#fef3c6] px-1.5 text-[11px] font-bold leading-[18px] text-[#973c00]">{goInNow}</span>
+                  ) : (
+                    tests.loading && <Loader2 size={13} className="animate-spin text-ink-3" aria-hidden />
+                  )}
+                </button>
+                <button type="button" onClick={exportExcel} disabled={exporting} className={BAR_BUTTON}>
+                  {exporting ? <Loader2 size={16} className="animate-spin" /> : <FileSpreadsheet size={16} />} Export Excel
+                </button>
+                <button type="button" onClick={refresh} disabled={workload.status === "loading"} className={BAR_BUTTON}>
+                  <RefreshCw size={16} className={workload.status === "loading" ? "animate-spin" : ""} /> Refresh
+                </button>
+              </div>
             </div>
 
             {kpis && (
@@ -272,6 +275,17 @@ export function ChamberUtilisationDashboard() {
                 busy={busy}
                 suggestions={byChamber}
                 onSuggest={setSuggestFor}
+                utilisationFor={utilisationFor}
+                toolbar={
+                  <DashboardFilters
+                    filters={filters}
+                    chambers={workload.data?.chambers ?? []}
+                    testTypes={options.testTypes}
+                    categories={options.categories}
+                    onChange={update}
+                    onReset={reset}
+                  />
+                }
               />
             </div>
 
@@ -295,7 +309,8 @@ export function ChamberUtilisationDashboard() {
                 selection={selection}
                 engine={engine}
                 period={shown}
-                heatRows={model.heatmap.rows}
+                buckets={periodCells.buckets}
+                bucketUnit={periodCells.unit}
                 machineTime={machineTime}
                 readings={readings}
                 chamberUrl={chamberUrl}
@@ -323,24 +338,3 @@ function TimelineSkeleton() {
 const BAR_BUTTON =
   // RTMS secondary button.
   "inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-line bg-surface px-3 text-[13px] font-semibold text-[#314158] outline-none transition-colors hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-brand-500/40 disabled:opacity-50";
-
-/** Single page header: title on the left, page actions on the right. */
-function AppBar({ preview, children }: { preview: boolean; children: React.ReactNode }) {
-  return (
-    <header className="border-b border-line bg-surface text-ink">
-      <div className="mx-auto flex w-full max-w-[1720px] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3.5 sm:px-6">
-        <div className="flex min-w-0 items-baseline gap-3">
-          <h1 className="truncate text-lg font-bold leading-tight text-ink">Chamber Utilisation</h1>
-        </div>
-        <div className="flex items-center gap-2">
-          {preview && (
-            <span data-testid="preview-badge" className="rounded border border-[#fee685] bg-[#fffbeb] px-2 py-0.5 text-[11px] font-medium text-[#973c00]">
-              Preview · made-up data
-            </span>
-          )}
-          {children}
-        </div>
-      </div>
-    </header>
-  );
-}

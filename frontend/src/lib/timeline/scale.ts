@@ -13,7 +13,7 @@ import {
   startOfWeek,
   startOfYear,
 } from "date-fns";
-import type { Range } from "@/lib/utilisation/periods";
+import { buildBucketsBy, type Bucket, type BucketUnit, type Range } from "@/lib/utilisation/periods";
 
 /** Gantt time scale: the width of one header column. */
 export type TimeScale = "day" | "week" | "month";
@@ -39,6 +39,24 @@ export interface TimeAxis {
 
 const DAY = 86_400_000;
 const WEEK_OPTS = { weekStartsOn: 1 as const };
+
+/** The unit of one timeline column on this scale: Daily is hours for a range of up to 3 days. */
+export function scaleUnit(r: Range, scale: TimeScale): BucketUnit {
+  if (scale === "day") return r.end - r.start <= 3 * DAY ? "hour" : "day";
+  return scale;
+}
+
+/**
+ * The range cut the way the timeline's columns cut it, for summaries that should match it – in
+ * coarser units when that would be more than `max` cells (a year of days does not fit a strip).
+ */
+export function scaleBuckets(r: Range, scale: TimeScale, max = 62): { unit: BucketUnit; buckets: Bucket[] } {
+  const units: BucketUnit[] = ["hour", "day", "week", "month"];
+  for (let i = units.indexOf(scaleUnit(r, scale)); ; i++) {
+    const buckets = buildBucketsBy(r, units[i]);
+    if (buckets.length <= max || i === units.length - 1) return { unit: units[i], buckets };
+  }
+}
 
 /** Scale that suits a range on first view; the user can change it. */
 export function autoScale(r: Range): TimeScale {

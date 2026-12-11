@@ -13,20 +13,28 @@ interface CardProps {
   id?: string;
   /** A refetch is in flight: a progress bar runs along the top; the content stays as it is. */
   busy?: boolean;
+  /** Controls at the start of the header, before the title. */
+  toolbar?: ReactNode;
+  /**
+   * Clip the content to the rounded corners (default). Off lets the header's pop-overs reach past the
+   * card; the body must then clip itself.
+   */
+  clip?: boolean;
 }
 
-export function Card({ title, label, subtitle, actions, footer, children, className = "", bodyClassName = "", id, busy }: CardProps) {
+export function Card({ title, label, subtitle, actions, footer, children, className = "", bodyClassName = "", id, busy, toolbar, clip = true }: CardProps) {
   return (
     <section
       id={id}
       aria-labelledby={id && title ? `${id}-title` : undefined}
       aria-label={title ? undefined : label}
       aria-busy={busy || undefined}
-      className={`relative flex min-w-0 flex-col overflow-clip rounded-2xl border border-line/80 bg-surface shadow-card ${className}`}
+      className={`relative flex min-w-0 flex-col ${clip ? "overflow-clip" : ""} rounded-2xl border border-line/80 bg-surface shadow-card ${className}`}
     >
       {busy && <div role="progressbar" aria-label="Loading" className="loading-bar" />}
-      {(title || actions) && (
+      {(title || actions || toolbar) && (
         <header className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 ${title || subtitle ? "pb-4 pt-5" : "py-3"}`}>
+          {toolbar && <div className="flex min-w-0 flex-wrap items-center gap-2">{toolbar}</div>}
           {(title || subtitle) && (
             <div className="min-w-0">
               {title && (

@@ -56,3 +56,30 @@ describe("custom ranges", () => {
     expect(validateRange({ start: at(2026, 10, 1), end: at(2026, 10, 8) })).toBeNull();
   });
 });
+
+describe("buckets by unit", () => {
+  it("cuts a range into calendar months, edges cut to the range", async () => {
+    const { buildBucketsBy } = await import("./periods");
+    const b = buildBucketsBy({ start: new Date(2026, 6, 15).getTime(), end: new Date(2026, 9, 1).getTime() }, "month");
+    expect(b.map((x) => x.longLabel)).toEqual(["July 2026", "August 2026", "September 2026"]);
+    expect(b[0].start).toBe(new Date(2026, 6, 15).getTime());
+    expect(b[1].start).toBe(new Date(2026, 7, 1).getTime());
+  });
+
+  it("follows the timeline's scale: Daily is hours for up to 3 days", async () => {
+    const { scaleUnit } = await import("@/lib/timeline/scale");
+    const day = 86_400_000;
+    expect(scaleUnit({ start: 0, end: 2 * day }, "day")).toBe("hour");
+    expect(scaleUnit({ start: 0, end: 30 * day }, "day")).toBe("day");
+    expect(scaleUnit({ start: 0, end: 30 * day }, "week")).toBe("week");
+    expect(scaleUnit({ start: 0, end: 365 * day }, "month")).toBe("month");
+  });
+
+  it("steps up to coarser cells when the scale's would be too many", async () => {
+    const { scaleBuckets } = await import("@/lib/timeline/scale");
+    const year = { start: new Date(2025, 11, 1).getTime(), end: new Date(2026, 11, 1).getTime() };
+    expect(scaleBuckets(year, "day").unit).toBe("week");
+    expect(scaleBuckets(year, "month").buckets).toHaveLength(12);
+    expect(scaleBuckets({ start: year.start, end: new Date(2026, 0, 1).getTime() }, "day").buckets).toHaveLength(31);
+  });
+});

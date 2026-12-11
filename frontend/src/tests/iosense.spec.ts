@@ -256,7 +256,7 @@ test("without a chamber page address in the settings, no IOsense links are shown
   await expect(page.getByRole("dialog").getByRole("link", { name: /^Open Chamber/ })).toHaveCount(0);
 });
 
-test("shows LG's five statuses and the four KPIs for the range", async ({ page }) => {
+test("shows LG's five statuses and the five KPIs for the range", async ({ page }) => {
   await replayIOsense(page);
   await openSignedIn(page, `${NOW}&range=currentMonth`);
   const legend = page.locator("#test-timeline header");
@@ -265,10 +265,14 @@ test("shows LG's five statuses and the four KPIs for the range", async ({ page }
   await expect(page.getByRole("button", { name: /^THB Test, Chamber 05, Downtime/ })).toBeVisible();
 
   const kpis = page.getByTestId("kpis");
-  for (const label of ["Overall Utilization", "Total Active Tests", "Total Idle Chambers", "Total Inactive Chambers"]) await expect(kpis).toContainText(label);
+  await expect(kpis.getByRole("button")).toHaveText([/^Total Chambers/, /^Overall Utilization/, /^Running Chambers/, /^Idle Chambers/, /^Inactive Chambers/]);
   // Chamber 08 has no tests at all; it is the one inactive chamber.
-  await expect(kpis.getByText("Total Inactive Chambers").locator("..")).toContainText("01");
+  await expect(kpis.getByText("Inactive Chambers").locator("..")).toContainText("01");
   await expect(kpis.getByText("Overall Utilization").locator("..")).toContainText(/\d+%/);
+  // Running, Idle and Inactive add up to Total.
+  const figure = async (name: string) => Number((await kpis.getByText(name, { exact: true }).locator("..").innerText()).match(/(\d+)\s*$/)![1]);
+  await expect(kpis.getByText("Total Chambers").locator("..")).toContainText("12");
+  expect((await figure("Running Chambers")) + (await figure("Idle Chambers")) + (await figure("Inactive Chambers"))).toBe(12);
 
   await page.getByRole("button", { name: /^Test status/ }).click();
   const statuses = page.getByRole("dialog", { name: "Select statuses" });
@@ -298,20 +302,22 @@ test("one KPI card at a time narrows the dashboard; the figures stay put", async
   const kpi = (name: string) => kpis.getByRole("button", { name: new RegExp(`^${name}`) });
   const figures = await kpis.innerText();
 
-  // Active tests: only the tests running now (In Progress or Downtime). The filter pills are left as they were.
-  await kpi("Total Active Tests").click();
-  await expect(kpi("Total Active Tests")).toHaveAttribute("aria-pressed", "true");
-  const labels = await page.locator('[data-testid^="gantt-bar-"]').evaluateAll((els) => els.map((e) => e.getAttribute("aria-label") ?? ""));
-  expect(labels.length).toBeGreaterThan(0);
-  for (const label of labels) expect(label).toMatch(/, (In Progress|Downtime)\b/);
-  expect(labels.some((l) => l.includes(", Downtime"))).toBe(true);
+  // Running: only the chambers running a test now (In Progress or Downtime), each with one bar so. The filter pills are left as they were.
+  const running = Number((await kpi("Running Chambers").innerText()).match(/(\d+)\s*$/)![1]);
+  await kpi("Running Chambers").click();
+  await expect(kpi("Running Chambers")).toHaveAttribute("aria-pressed", "true");
+  await expect(rows).toHaveCount(running);
+  for (const row of await page.locator('[data-testid^="gantt-track-"]').all()) {
+    await expect(row.locator('[data-testid^="gantt-bar-"][aria-label*=", In Progress,"], [data-testid^="gantt-bar-"][aria-label*=", Downtime,"]').first()).toBeAttached();
+  }
   await expect(page.getByRole("button", { name: /^Test status All$/ })).toBeVisible();
   expect(await kpis.innerText()).toBe(figures);
+  expect(page.url()).toContain("kpi=running");
 
-  // Then Inactive: it takes over from Active, and means "no tests at all" (just Chamber 08).
-  await kpi("Total Inactive Chambers").click();
-  await expect(kpi("Total Inactive Chambers")).toHaveAttribute("aria-pressed", "true");
-  await expect(kpi("Total Active Tests")).toHaveAttribute("aria-pressed", "false");
+  // Then Inactive: it takes over from Running, and means "no tests at all" (just Chamber 08).
+  await kpi("Inactive Chambers").click();
+  await expect(kpi("Inactive Chambers")).toHaveAttribute("aria-pressed", "true");
+  await expect(kpi("Running Chambers")).toHaveAttribute("aria-pressed", "false");
   await expect(rows).toHaveCount(1);
   await expect(page.getByTestId("gantt-row-LGPLC_N1")).toBeVisible();
   await expect(page.getByRole("button", { name: /^Chamber All$/ })).toBeVisible();
@@ -322,21 +328,27 @@ test("one KPI card at a time narrows the dashboard; the figures stay put", async
   // Kept on reload; a second click shows everything again.
   await page.reload();
   await expect(rows).toHaveCount(1);
-  await kpi("Total Inactive Chambers").click();
+  // Total Chambers shows them all again.
+  await kpi("Total Chambers").click();
   await expect(rows).toHaveCount(12);
-  await expect(kpi("Total Inactive Chambers")).toHaveAttribute("aria-pressed", "false");
+  await expect(kpi("Inactive Chambers")).toHaveAttribute("aria-pressed", "false");
   expect(page.url()).not.toContain("kpi=");
+  // An old link with the Running card's former name still works.
+  await openSignedIn(page, `${NOW}&range=currentMonth&kpi=active`);
+  await expect(rows).toHaveCount(running);
+  await kpi("Running Chambers").click();
+  await expect(rows).toHaveCount(12);
 
   // Overall Utilization takes you to the timeline.
   await kpi("Overall Utilization").click();
   await expect.poll(() => page.evaluate(() => Math.round(document.getElementById("test-timeline")!.getBoundingClientRect().top))).toBeLessThan(5);
 
-  // A past range: Active and Idle describe its last day, and say so.
+  // A past range: Running and Idle describe its last day, and say so.
   await openSignedIn(page, `${NOW}&range=previousMonth`);
-  await expect(kpi("Total Active Tests")).toContainText("Total Active Tests · on 30 Sep");
-  await expect(kpi("Total Active Tests")).not.toContainText(/\b00\b/);
-  await expect(kpi("Total Idle Chambers")).toContainText("· on 30 Sep");
-  await expect(kpi("Total Inactive Chambers")).not.toContainText("· on");
+  await expect(kpi("Running Chambers")).toContainText("Running Chambers · on 30 Sep");
+  await expect(kpi("Running Chambers")).not.toContainText(/\b00\b/);
+  await expect(kpi("Idle Chambers")).toContainText("· on 30 Sep");
+  await expect(kpi("Inactive Chambers")).not.toContainText("· on");
   await page.screenshot({ path: `${SHOTS}/34-kpi-past-range.png` });
 });
 
@@ -466,6 +478,77 @@ test("a completed test's panel links to its plan's latest result report", async 
   await expect(page.getByRole("dialog")).toContainText("Part");
   await expect(page.getByRole("dialog")).not.toContainText("Result report");
   expect(calls.filter((c) => c.path === "/api/account/table/getRows3")).toHaveLength(before);
+});
+
+test("Duration and the page actions sit on top; the chamber and test filters head the timeline", async ({ page }) => {
+  await replayIOsense(page);
+  await openSignedIn(page, `${NOW}&range=currentMonth`);
+  const top = page.getByTestId("period-label").locator("../..");
+  for (const name of [/^Suggestions/, /^Export Excel$/, /^Refresh$/]) await expect(top.getByRole("button", { name })).toBeVisible();
+  await expect(page.getByRole("banner").getByRole("button")).toHaveCount(0);
+  const timeline = page.locator("#test-timeline");
+  for (const id of ["filter-chamber", "filter-test-type", "filter-category", "filter-status"]) await expect(timeline.locator(`#${id}`)).toBeVisible();
+  // A filter's list opens over the timeline, whole, even with just one chamber left.
+  await openSignedIn(page, `${NOW}&range=currentMonth&chamber=LGPLC_N1`);
+  await page.locator("#filter-chamber").click();
+  const list = page.getByRole("dialog", { name: "Select chambers" });
+  await expect(list.getByRole("checkbox")).toHaveCount(12);
+  // Its bottom edge is on top of the page, not cut off by the timeline card.
+  const box = (await list.boundingBox())!;
+  const onTop = await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('[role="dialog"]'), { x: box.x + box.width / 2, y: box.y + box.height - 4 });
+  expect(onTop).toBe(true);
+  await page.screenshot({ path: `${SHOTS}/39-layout.png` });
+});
+
+test("the Monthly view shows each chamber's utilisation month by month", async ({ page }) => {
+  await replayIOsense(page);
+  await openSignedIn(page, `${NOW}&range=previous3Months`); // Jul – Sep 2026, Weekly by default
+  await expect(page.getByTestId("month-utilisation")).toHaveCount(0);
+  await page.getByRole("radio", { name: "Monthly" }).click();
+  const row = page.getByTestId("gantt-track-LGPLC_J1");
+  const months = row.getByTestId("month-utilisation");
+  await expect(months).toHaveCount(3);
+  await expect(months.first()).toHaveText(/^\d+%$/);
+  await expect(months.first()).toHaveAttribute("title", /^Chamber 01 · Jul 2026: \d+% utilised \(\d+ \/ 744 h\)$/);
+  // Chamber 08 runs nothing: 0% every month.
+  await expect(page.getByTestId("gantt-track-LGPLC_N1").getByTestId("month-utilisation")).toHaveText(["0%", "0%", "0%"]);
+  await expect(page.locator("#test-timeline")).toContainText("Monthly utilisation");
+  await page.locator("#test-timeline").screenshot({ path: `${SHOTS}/40-monthly-utilisation.png` });
+
+  // A single month has its figure in the chamber label already: no strip.
+  await openSignedIn(page, `${NOW}&range=previousMonth`);
+  await page.getByRole("radio", { name: "Monthly" }).click();
+  await expect(page.getByTestId("gantt-track-LGPLC_J1").locator('[data-testid^="gantt-bar-"]').first()).toBeVisible();
+  await expect(page.getByTestId("month-utilisation")).toHaveCount(0);
+  await expect(page.locator("#test-timeline")).not.toContainText("Monthly utilisation");
+});
+
+test("a chamber's \"Across the period\" goes by the timeline's scale: months on Monthly", async ({ page }) => {
+  await replayIOsense(page);
+  await openSignedIn(page, `${NOW}&range=previous12Months`); // Oct 2025 – Sep 2026
+  await page.getByRole("radio", { name: "Monthly" }).click();
+  await page.getByTestId("gantt-row-LGPLC_J1").click();
+  const panel = page.getByRole("dialog");
+  await expect(panel).toContainText("Across the period · by month");
+  await expect(panel.getByTestId("period-cell")).toHaveCount(12);
+  await expect(panel.getByTestId("period-cell").last()).toHaveAttribute("title", /^September 2026: /);
+  await page.getByRole("button", { name: "Close details" }).click();
+
+  // Daily over a year would be 365 cells, too many to see: the strip steps up to weeks.
+  for (const scale of ["Weekly", "Daily"]) {
+    await page.getByRole("radio", { name: scale }).click();
+    await page.getByTestId("gantt-row-LGPLC_J1").click();
+    await expect(panel).toContainText("Across the period · by week");
+    expect(await panel.getByTestId("period-cell").count()).toBeGreaterThan(50);
+    expect((await panel.getByTestId("period-cell").first().boundingBox())!.width).toBeGreaterThan(4);
+    await page.getByRole("button", { name: "Close details" }).click();
+  }
+  // A month on Daily: a cell a day.
+  await openSignedIn(page, `${NOW}&range=currentMonth`);
+  await page.getByRole("radio", { name: "Daily" }).click();
+  await page.getByTestId("gantt-row-LGPLC_J1").click();
+  await expect(panel).toContainText("Across the period · by day");
+  await expect(panel.getByTestId("period-cell")).toHaveCount(31);
 });
 
 test("a big range loads only the dates on screen", async ({ page }) => {

@@ -4,9 +4,7 @@ import { RotateCcw } from "lucide-react";
 import type { Chamber, TestStatus } from "@/types/domain";
 import type { DashboardFilterState } from "@/hooks/useDashboardFilters";
 import { hasTestFilters, type WorkloadFilters } from "@/lib/utilisation/aggregate";
-import type { RangeSelection } from "@/lib/utilisation/periods";
 import { MultiSelect, type MultiOption } from "@/components/ui/MultiSelect";
-import { DateRangePicker } from "./DateRangePicker";
 
 const STATUS_OPTIONS: MultiOption[] = [
   { value: "planned", label: "Not Started" },
@@ -22,13 +20,11 @@ interface Props {
   /** Choices found in the loaded data (the source's own wording). */
   testTypes: string[];
   categories: string[];
-  now: number;
   onChange: (patch: Partial<WorkloadFilters>) => void;
-  onRangeChange: (range: RangeSelection) => void;
   onReset: () => void;
 }
 
-export function DashboardFilters({ filters, chambers, testTypes, categories, now, onChange, onRangeChange, onReset }: Props) {
+export function DashboardFilters({ filters, chambers, testTypes, categories, onChange, onReset }: Props) {
   const dirty =
     filters.range.kind !== "preset" ||
     filters.range.preset !== "currentMonth" ||
@@ -38,8 +34,6 @@ export function DashboardFilters({ filters, chambers, testTypes, categories, now
 
   return (
     <div role="search" aria-label="Dashboard filters" className="flex flex-wrap items-center gap-2">
-      <DateRangePicker selection={filters.range} now={now} onApply={onRangeChange} />
-
       <MultiSelect
         id="filter-chamber"
         label="Chamber"
@@ -77,7 +71,7 @@ export function DashboardFilters({ filters, chambers, testTypes, categories, now
         <button
           type="button"
           onClick={onReset}
-          className="ml-auto inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-[13px] font-semibold text-ink-2 outline-none hover:bg-[#f1f5f9] focus-visible:ring-2 focus-visible:ring-brand-500/40"
+          className="inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-[13px] font-semibold text-ink-2 outline-none hover:bg-[#f1f5f9] focus-visible:ring-2 focus-visible:ring-brand-500/40"
         >
           <RotateCcw size={16} /> Reset
         </button>
