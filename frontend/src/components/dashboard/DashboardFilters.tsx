@@ -33,7 +33,7 @@ export function DashboardFilters({ filters, chambers, testTypes, categories, onC
     filters.kpi != null;
 
   return (
-    <div role="search" aria-label="Dashboard filters" className="flex flex-wrap items-center gap-2">
+    <div role="search" aria-label="Dashboard filters" className="flex flex-wrap items-center gap-1.5">
       <MultiSelect
         id="filter-chamber"
         label="Chamber"
@@ -71,9 +71,9 @@ export function DashboardFilters({ filters, chambers, testTypes, categories, onC
         <button
           type="button"
           onClick={onReset}
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-[13px] font-semibold text-ink-2 outline-none hover:bg-[#f1f5f9] focus-visible:ring-2 focus-visible:ring-brand-500/40"
+          className="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-lg px-2 text-xs font-semibold text-ink-2 outline-none hover:bg-[#f1f5f9] focus-visible:ring-2 focus-visible:ring-brand-500/40"
         >
-          <RotateCcw size={16} /> Reset
+          <RotateCcw size={14} /> Reset
         </button>
       )}
     </div>

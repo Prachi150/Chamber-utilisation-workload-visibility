@@ -187,33 +187,34 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
       clip={false}
       toolbar={toolbar}
       actions={
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          {runDownDone != null && (
-            <span role="status" className="inline-flex items-center gap-1.5 text-[11px] text-ink-3">
-              <Loader2 size={12} aria-hidden className="animate-spin" />
-              Runtime &amp; downtime · {runDownDone} of {rows.length}
-            </span>
-          )}
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          {/* The key: one row; two short rows once Monthly utilisation joins it, so it stays on the filters' line. */}
+          <div
+            className={
+              showMonthly && utilisationFor
+                ? "grid grid-flow-col grid-rows-2 items-center gap-x-3 gap-y-0.5"
+                : "flex flex-wrap items-center gap-x-2.5 gap-y-1"
+            }
+          >
             {(["planned", "running", "downtime", "cancelled", "completed"] as const).map((k) => (
-              <span key={k} className="inline-flex items-center gap-1.5 text-[11px] text-ink-2">
-                <span aria-hidden className={`relative inline-block h-3 w-5 overflow-hidden rounded-[3px] ring-1 ring-inset ${BAR[k].bar}`}>
+              <span key={k} className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] leading-[14px] text-ink-2">
+                <span aria-hidden className={`relative inline-block h-2.5 w-4 overflow-hidden rounded-[3px] ring-1 ring-inset ${BAR[k].bar}`}>
                   <span className={`absolute inset-y-0 left-0 w-[3px] ${BAR[k].accent}`} />
                 </span>
                 {BAR[k].label}
               </span>
             ))}
-          </div>
-          {showMonthly && utilisationFor && (
-            <span className="inline-flex items-center gap-1.5 text-[11px] text-ink-2" title="Each chamber's utilisation month by month, above its tests">
-              <span aria-hidden className="flex overflow-hidden rounded-[3px] ring-1 ring-inset ring-line">
-                {[1, 3, 5].map((b) => (
-                  <span key={b} className={`h-3 w-2 ${HEAT_SWATCH[b]}`} />
-                ))}
+            {showMonthly && utilisationFor && (
+              <span className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] leading-[14px] text-ink-2" title="Each chamber's utilisation month by month, above its tests">
+                <span aria-hidden className="flex overflow-hidden rounded-[3px] ring-1 ring-inset ring-line">
+                  {[1, 3, 5].map((b) => (
+                    <span key={b} className={`h-2.5 w-1.5 ${HEAT_SWATCH[b]}`} />
+                  ))}
+                </span>
+                Monthly utilisation
               </span>
-              Monthly utilisation
-            </span>
-          )}
+            )}
+          </div>
           <SegmentedControl label="Time scale" hideLabel value={scale} options={SCALE_OPTIONS} onChange={onScaleChange} />
         </div>
       }
@@ -224,8 +225,14 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
         <div ref={container} className="relative isolate overflow-clip rounded-b-2xl">
           {/* Header: pinned to the top of the window while the page scrolls; follows the chart sideways. */}
           <div className="sticky top-0 z-20 flex border-b border-line-strong bg-surface-2 shadow-[0_1px_2px_rgb(15_23_42/0.04)]">
-            <div className="flex shrink-0 items-end border-r border-line px-4 pb-2 text-[11px] font-semibold text-ink-2" style={{ width: LABEL_W }}>
-              Chamber
+            <div className="flex shrink-0 flex-col items-start justify-end gap-1 border-r border-line px-4 pb-2" style={{ width: LABEL_W }}>
+              {runDownDone != null && (
+                <span role="status" className="inline-flex items-center gap-1 whitespace-nowrap text-[10px] leading-3 text-ink-3">
+                  <Loader2 size={11} aria-hidden className="animate-spin" />
+                  Runtime &amp; downtime · {runDownDone} of {rows.length}
+                </span>
+              )}
+              <span className="text-[11px] font-semibold text-ink-2">Chamber</span>
             </div>
             <div ref={head} className="min-w-0 flex-1 overflow-hidden" data-testid="gantt-header">
               <div className="relative" style={{ width }}>

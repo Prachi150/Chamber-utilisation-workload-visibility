@@ -1,6 +1,6 @@
 "use client";
 
-import { TRIGGER, TRIGGER_ACTIVE } from "@/components/ui/Controls";
+import { TRIGGER_ACTIVE, TRIGGER_SM } from "@/components/ui/Controls";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, Search, X } from "lucide-react";
 
@@ -97,7 +97,7 @@ export function MultiSelect({ id, label, noun, options, value, onChange }: Props
         aria-labelledby={`${id}-label ${id}-value`}
         title={isAll ? undefined : value.map(labelOf).join(", ")}
         onClick={() => (open ? setOpen(false) : openList())}
-        className={`${TRIGGER} text-left ${isAll ? "border-line" : TRIGGER_ACTIVE}`}
+        className={`${TRIGGER_SM} text-left ${isAll ? "border-line" : TRIGGER_ACTIVE}`}
       >
         <span id={`${id}-label`} className="whitespace-nowrap text-ink-3">
           {label}
@@ -105,7 +105,7 @@ export function MultiSelect({ id, label, noun, options, value, onChange }: Props
         <span id={`${id}-value`} className="max-w-[180px] truncate font-semibold text-ink">
           {shown}
         </span>
-        <ChevronDown size={16} aria-hidden className={`shrink-0 text-[#90a1b9] transition-transform ${open ? "rotate-180" : ""}`} />
+        <ChevronDown size={14} aria-hidden className={`shrink-0 text-[#90a1b9] transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
 
       {open && (

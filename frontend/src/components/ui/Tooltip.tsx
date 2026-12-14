@@ -31,6 +31,11 @@ export function useFloatingTooltip() {
   return { showAtPointer, showAtElement, hide, node };
 }
 
+/** The CSS zoom on the page: below 1 on laptop screens (globals.css), else 1. */
+function pageZoom(): number {
+  return Number.parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
+}
+
 function FloatingTooltip({ content, x, y }: TooltipState) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: x + 14, top: y + 14 });
@@ -44,7 +49,9 @@ function FloatingTooltip({ content, x, y }: TooltipState) {
     let top = y + 14;
     if (left + width + pad > window.innerWidth) left = x - width - 14;
     if (top + height + pad > window.innerHeight) top = y - height - 14;
-    setPos({ left: Math.max(pad, left), top: Math.max(pad, top) });
+    // Worked out in screen pixels; the tooltip itself sits inside the page's zoom (globals.css).
+    const zoom = pageZoom();
+    setPos({ left: Math.max(pad, left) / zoom, top: Math.max(pad, top) / zoom });
   }, [x, y, content]);
 
   return createPortal(

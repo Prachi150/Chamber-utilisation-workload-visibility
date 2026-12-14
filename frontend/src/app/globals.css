@@ -64,6 +64,23 @@ body {
   overscroll-behavior-x: none;
 }
 
+/*
+ * The dashboard is laid out for a screen about 1920 px wide. A narrower desktop screen (a 1920 laptop at
+ * 125 % Windows scaling is 1536 px) shows it scaled down, as the browser's own 80 % zoom would, so it looks
+ * the same there as on a 1920 monitor instead of enlarged and crowded. Phones and tablets stay full size.
+ * Code that turns pointer positions into a position on the page divides by this zoom (see Tooltip).
+ */
+@media (min-width: 1024px) and (max-width: 1699.98px) {
+  html {
+    zoom: 0.8;
+  }
+}
+@media (min-width: 1700px) and (max-width: 1899.98px) {
+  html {
+    zoom: 0.9;
+  }
+}
+
 body {
   font-family: var(--font-sans);
   font-size: 14px;
