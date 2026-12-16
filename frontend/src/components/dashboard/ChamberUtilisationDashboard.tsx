@@ -180,7 +180,7 @@ export function ChamberUtilisationDashboard() {
     <div className="flex min-h-full flex-1 flex-col">
       {/* No header bar: the dashboard sits inside IOsense, which has its own. */}
       <h1 className="sr-only">Chamber Utilisation</h1>
-      <main className="mx-auto w-full max-w-[1720px] flex-1 px-4 pb-10 pt-5 sm:px-6">
+      <main className="w-full flex-1 px-4 pb-10 pt-5 sm:px-6">
         {workload.status === "signin" ? (
           // Why the link's token failed matters only until something has loaded.
           <SignInRequired reason={(workload.data ? null : linkError) ?? workload.error} portalUrl={source?.auth?.portalUrl} />
