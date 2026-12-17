@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { CalendarRange, Droplets, ExternalLink, Lightbulb, Loader2, Thermometer } from "lucide-react";
 import type { ChamberReadings, DowntimeEvent, LiveReadings, MachineTime, MachineTimeFigures, TestRun } from "@/types/domain";
 import type { ChamberRow } from "@/lib/utilisation/aggregate";
-import { displaySpan, HOUR_MS } from "@/lib/utilisation/intervals";
+import { displaySpan, HOUR_MS, idleGaps, occupancySegments } from "@/lib/utilisation/intervals";
 import type { Range } from "@/lib/utilisation/periods";
 import { alignToColumns, buildAxis, packLanes, type TimeScale } from "@/lib/timeline/scale";
 import { formatDateTime, formatDaysHours, formatDuration, formatHours, formatPct, formatReading } from "@/lib/format";
@@ -59,6 +59,11 @@ const TOGGLE_H = 26;
 /** The temperature/humidity line under the runtime line. */
 const READINGS_H = 18;
 
+/** Gaps shorter than this between tests are changeovers, not idle time. */
+const IDLE_MIN_MS = HOUR_MS;
+/** Idle stretches narrower than this on screen are left out. */
+const IDLE_MIN_PX = 4;
+
 /** Bar palette per LG status: not started graphite, in progress yellow, downtime orange, cancelled red, completed emerald. */
 const BAR: Record<TestRun["status"] | "downtime", { bar: string; accent: string; text: string; label: string }> = {
   planned: { bar: "bg-white ring-[#cad5e2]", accent: "bg-[#7b8494]", text: "text-[#45556c]", label: "Not Started" },
@@ -67,10 +72,13 @@ const BAR: Record<TestRun["status"] | "downtime", { bar: string; accent: string;
   completed: { bar: "bg-[#ecfdf5] ring-[#a4f4cf]", accent: "bg-[#12a37a]", text: "text-[#007a55]", label: "Completed" },
   downtime: { bar: "bg-[#fff7ed] ring-[#fed7aa]", accent: "bg-[#ea580c]", text: "text-[#c2410c]", label: "Downtime" },
 };
+/** Idle: solid slate, darker than Not Started's white, so the two never read alike. */
+const IDLE = { bar: "bg-[#e2e8f0] ring-[#94a3b8]", accent: "bg-[#334155]", text: "text-[#334155]", label: "Idle" };
 
 type BarItem =
   | { kind: "test"; id: string; start: number; end: number; test: TestRun }
-  | { kind: "downtime"; id: string; start: number; end: number; event: DowntimeEvent };
+  | { kind: "downtime"; id: string; start: number; end: number; event: DowntimeEvent }
+  | { kind: "idle"; id: string; start: number; end: number };
 
 const SCALE_OPTIONS: { value: TimeScale; label: string }[] = [
   { value: "day", label: "Daily" },
@@ -112,6 +120,8 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
   const axis = useMemo(() => buildAxis(view, scale), [view, scale]);
   // Monthly utilisation only says something when the range spans more than one month.
   const showMonthly = scale === "month" && axis.columns.length > 1;
+  // Idle bars only in the Daily view; across weeks and months they crowd out the tests.
+  const showIdle = scale === "day";
   const span = view.end - view.start;
   // Columns keep a readable minimum width so every date is labelled; wider charts scroll sideways.
   const trackW = Math.max(0, viewport - LABEL_W);
@@ -143,9 +153,15 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
       rows.map(({ chamber, stats }) => {
         // Bars cover the whole visible window, so the edge days show their real workload too.
         const visible = itemsForWindow(chamber.id, view);
+        // Idle: time already past when the chamber held no test and was not down. Cancelled tests never held it.
+        const busy = [...visible.tests.flatMap((t) => occupancySegments(t, now)), ...visible.downtime];
+        const idle = showIdle && stats.hasData
+          ? idleGaps(busy, view.start, Math.min(now, view.end), IDLE_MIN_MS).filter((g) => g.end - g.start >= IDLE_MIN_PX * msPerPx)
+          : [];
         const items: BarItem[] = [
           ...visible.tests.map((test) => ({ kind: "test" as const, id: test.id, test, ...displaySpan(test) })),
           ...visible.downtime.map((event) => ({ kind: "downtime" as const, id: event.id, event, start: event.start, end: event.end })),
+          ...idle.map((g) => ({ kind: "idle" as const, id: `idle-${g.start}`, start: g.start, end: g.end })),
         ];
         const packed = packLanes(items, msPerPx, 6, 2);
         const laneCount = Math.max(1, ...packed.map((l) => l.lane + 1));
@@ -153,7 +169,7 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
         const open = expanded.has(chamber.id);
         const shownLanes = collapsible && !open ? MAX_LANES : laneCount;
         const lanes = packed.filter((l) => l.lane < shownLanes);
-        const hidden = packed.length - lanes.length;
+        const hidden = packed.filter((l) => l.lane >= shownLanes && l.item.kind !== "idle").length;
         const labelH = (machineTime ? LABEL_MIN_H : 0) + (readings ? READINGS_H : 0) + (collapsible ? TOGGLE_H : 0);
         // Monthly view across several months: each month's utilisation in a strip above the bars.
         const months =
@@ -164,7 +180,7 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
         const height = Math.max(strip + shownLanes * LANE_H + ROW_PAD * 2, labelH);
         return { chamber, stats, lanes, height, collapsible, open, hidden, months, strip };
       }),
-    [rows, msPerPx, itemsForWindow, view, machineTime, readings, expanded, showMonthly, utilisationFor, axis],
+    [rows, msPerPx, itemsForWindow, view, machineTime, readings, expanded, showMonthly, showIdle, utilisationFor, axis, now],
   );
 
   const anyBars = laidOut.some((r) => r.lanes.length > 0);
@@ -204,6 +220,14 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
                 {BAR[k].label}
               </span>
             ))}
+            {showIdle && (
+              <span className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] leading-[14px] text-ink-2" title="Time already past when the chamber held no test">
+                <span aria-hidden className={`relative inline-block h-2.5 w-4 overflow-hidden rounded-[3px] ring-1 ring-inset ${IDLE.bar}`}>
+                  <span className={`absolute inset-y-0 left-0 w-[3px] ${IDLE.accent}`} />
+                </span>
+                {IDLE.label}
+              </span>
+            )}
             {showMonthly && utilisationFor && (
               <span className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] leading-[14px] text-ink-2" title="Each chamber's utilisation month by month, above its tests">
                 <span aria-hidden className="flex overflow-hidden rounded-[3px] ring-1 ring-inset ring-line">
@@ -387,6 +411,37 @@ export function ChamberGantt({ rows, range, now, scale, onScaleChange, onSelectT
                         const clippedL = item.start < view.start;
                         const clippedR = item.end > view.end;
                         const radius = `${clippedL ? "rounded-l-none" : "rounded-l-md"} ${clippedR ? "rounded-r-none" : "rounded-r-md"}`;
+
+                        if (item.kind === "idle") {
+                          const hours = (item.end - item.start) / HOUR_MS;
+                          const until = item.end >= now ? "now" : formatDateTime(item.end, now);
+                          const tooltip = (
+                            <TooltipBody
+                              title="Idle"
+                              subtitle={`${chamber.name} · no test in the chamber`}
+                              rows={[
+                                { label: "From", value: formatDateTime(item.start, now) },
+                                { label: "To", value: item.end >= now ? "Now" : formatDateTime(item.end, now) },
+                                { label: "Idle for", value: formatDuration(hours) },
+                              ]}
+                            />
+                          );
+                          return (
+                            <div
+                              key={item.id}
+                              role="img"
+                              data-testid="idle-gap"
+                              aria-label={`${chamber.name}: idle ${formatDuration(hours)}, ${formatDateTime(item.start, now)} to ${until}`}
+                              onMouseMove={(ev) => tip.showAtPointer(ev, tooltip)}
+                              onMouseLeave={tip.hide}
+                              className={`absolute flex items-center overflow-hidden text-left text-[12px] font-semibold ring-1 ring-inset ${radius} ${IDLE.bar} ${IDLE.text}`}
+                              style={{ left, width: w, top, height: BAR_H }}
+                            >
+                              {!clippedL && <span aria-hidden className={`absolute inset-y-0 left-0 w-[3px] ${IDLE.accent}`} />}
+                              {w > 44 && <span className="relative truncate pl-3 pr-2">Idle · {formatDuration(hours)}</span>}
+                            </div>
+                          );
+                        }
 
                         if (item.kind === "downtime") {
                           const e = item.event;

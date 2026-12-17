@@ -79,3 +79,21 @@ export function displaySpan(test: TestRun) {
   const end = test.actualEnd ?? test.expectedEnd ?? test.plannedEnd;
   return { start, end };
 }
+
+/**
+ * The stretches of [from, to) that none of `busy` covers: when a chamber held no test (and was not down).
+ * Gaps shorter than `minMs` are dropped – a changeover between tests is not idle time worth showing.
+ */
+export function idleGaps(busy: { start: number; end: number }[], from: number, to: number, minMs = 0): { start: number; end: number }[] {
+  if (to <= from) return [];
+  const sorted = busy.filter((b) => b.end > from && b.start < to).sort((a, b) => a.start - b.start);
+  const gaps: { start: number; end: number }[] = [];
+  let cursor = from;
+  for (const b of sorted) {
+    if (b.start > cursor) gaps.push({ start: cursor, end: Math.min(b.start, to) });
+    cursor = Math.max(cursor, b.end);
+    if (cursor >= to) break;
+  }
+  if (cursor < to) gaps.push({ start: cursor, end: to });
+  return gaps.filter((g) => g.end - g.start >= minMs);
+}
